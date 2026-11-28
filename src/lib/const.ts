@@ -1,7 +1,7 @@
 const UNITS_STANDALONE = ['', 'Mono', 'Du', 'Tri', 'Tetra', 'Pent', 'Hexa', 'Hepta', 'Octa', 'Ennea'];
 const UNITS_COMPOUND = ['', 'Hen', 'Do', 'Tria', 'Tessara', 'Pente', 'Hexa', 'Hepta', 'Octo', 'Ennea'];
 const TENS_STANDALONE = ['', 'Deca', 'Icosa', 'Triaconta', 'Tetraconta', 'Pentaconta', 'Hexaconta', 'Heptaconta', 'Octaconta', 'Enneaconta'];
-const TENS_COMPOUND = ['', '', 'Icosi', ...TENS_STANDALONE.slice(3)];
+const UNITS_PREFIX = UNITS_COMPOUND.map((unit, i) => (i === 5 ? 'Penta' : unit));
 
 const elide = (s: string) => (s.endsWith('a') ? s.slice(0, -1) : s);
 
@@ -31,8 +31,14 @@ export const getAthlonName = (n: number | undefined): string | undefined => {
 	if (t === 1) {
 		return `${elide(`${UNITS_COMPOUND[u]}deca`)}athlon`;
 	}
-	// 21-99: [tens_compound]kai[units_standalone]athlon
-	return `${TENS_COMPOUND[t]}kai${elide(UNITS_STANDALONE[u]).toLowerCase()}athlon`;
+	// 21-99: [units_prefix][tens_standalone]athlon (e.g. 25 => Pentacosathlon)
+	const unit = UNITS_PREFIX[u];
+	let tens = TENS_STANDALONE[t].toLowerCase();
+	// Drop the leading 'i' of 'icosa' after a unit prefix ending in 'a' (Penta + icosa => Pentacosa)
+	if (unit.endsWith('a') && tens.startsWith('i')) {
+		tens = tens.slice(1);
+	}
+	return `${elide(`${unit}${tens}`)}athlon`;
 };
 
 export const codegolfLanguageAllowList: [string, string][] = [

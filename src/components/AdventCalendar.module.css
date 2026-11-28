@@ -31,6 +31,11 @@
 
 .desktop {
 	display: block;
+	/* 親の Container (md) の幅を超えて、最大 1600px まで広げる */
+	position: relative;
+	left: 50%;
+	width: min(1600px, 100vw - 48px);
+	transform: translateX(-50%);
 }
 
 .mobile {
