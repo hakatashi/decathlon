@@ -223,29 +223,43 @@ export const onReferenceRecordWritten = onDocumentWritten(
 );
 
 export const resetGameSubmission = onCall(async (request) => {
-	const {gameId} = request.data;
+	const {gameId, userId} = request.data;
 	const uid = request.auth?.uid;
 
 	assert(typeof gameId === 'string');
 	assert(typeof uid === 'string');
+	assert(userId === undefined || typeof userId === 'string');
 
 	const gameDoc = await (db.collection('games') as CollectionReference<Game>).doc(gameId).get();
 	assert(gameDoc.exists);
 
 	const gameData = gameDoc.data();
 	assert(gameData);
-	assert(gameData.isUserResettable);
 
-	const submissionRef = db.doc(`games/${gameId}/submissions/${uid}`) as DocumentReference<TypingJapaneseSubmission>;
+	// Game admins can reset anyone's progress (including participation); others can only reset their own, if allowed
+	const targetUid = userId ?? uid;
+	const isGameAdmin = gameData.admins?.includes(uid) === true;
+	if (!isGameAdmin) {
+		assert(targetUid === uid);
+		assert(gameData.isUserResettable);
+	}
+
+	const submissionRef = db.doc(`games/${gameId}/submissions/${targetUid}`) as DocumentReference<TypingJapaneseSubmission>;
 	const submissionData = await submissionRef.get();
 	if (submissionData.exists) {
 		await submissionRef.delete();
 	}
 
-	const scoreRef = db.doc(`games/${gameId}/scores/${uid}`) as DocumentReference<Score>;
+	const scoreRef = db.doc(`games/${gameId}/scores/${targetUid}`) as DocumentReference<Score>;
 	const scoreData = await scoreRef.get();
 	if (scoreData.exists) {
 		await scoreRef.delete();
+	}
+
+	const participationRef = db.doc(`games/${gameId}/participations/${targetUid}`);
+	const participationData = await participationRef.get();
+	if (participationData.exists) {
+		await participationRef.delete();
 	}
 });
 

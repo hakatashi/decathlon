@@ -77,6 +77,14 @@ service cloud.firestore {
                       && request.resource.data.startedAt == request.time
                       && request.resource.data.finishedAt == null
                       && request.resource.data.status == 'playing';
+        // The deadline is intentionally not validated on the server; finishing is always accepted.
+        allow update: if request.auth != null
+                      && request.auth.uid == userId
+                      && resource.data.status == 'playing'
+                      && request.resource.data.keys().hasOnly(['startedAt', 'finishedAt', 'status'])
+                      && request.resource.data.startedAt == resource.data.startedAt
+                      && request.resource.data.finishedAt == request.time
+                      && request.resource.data.status == 'finished';
       }
 
       match /scores/{userId} {

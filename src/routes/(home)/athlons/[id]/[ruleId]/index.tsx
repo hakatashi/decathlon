@@ -16,11 +16,13 @@ import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PageTitle from '~/components/PageTitle';
+import ParticipationGate from '~/components/ParticipationGate';
 import {useStorageBytes} from '~/lib/firebase';
 import type {Game, Rule, Score} from '~/lib/schema';
 import 'tippy.js/dist/tippy.css';
 import useAthlon from '~/lib/useAthlon';
 import useGameBySlug from '~/lib/useGameBySlug';
+import useParticipation from '~/lib/useParticipation';
 import {reset as resetCnnReversing} from '~/routes/arenas/cnn-reversing';
 import {reset as resetTypingJapanese} from '~/routes/arenas/typing-japanese';
 
@@ -136,9 +138,11 @@ const ScoreRecordDialog = (props: Props) => {
 	);
 };
 
-const ResetDialog = (props: {open: boolean, onClose: () => void, onReset: () => void}) => {
+const ResetDialog = (props: {open: boolean, onClose: () => void, onReset: (userId?: string) => void, isAdmin: boolean}) => {
+	const [userId, setUserId] = createSignal('');
+
 	const handleClickReset = () => {
-		props.onReset();
+		props.onReset(props.isAdmin && userId().trim() !== '' ? userId().trim() : undefined);
 	};
 
 	return (
@@ -154,7 +158,16 @@ const ResetDialog = (props: {open: boolean, onClose: () => void, onReset: () => 
 			<DialogContent>
 				<DialogContentText id="alert-dialog-description">
 					<p>進捗をリセットしますか？</p>
-					<p>※この操作は一部のシステムテストコンテストでのみ実行することができます。</p>
+					<p>※この操作は一部のシステムテストコンテストと、競技の管理者のみ実行することができます。</p>
+					<Show when={props.isAdmin}>
+						<TextField
+							label="対象のユーザーID (空欄なら自分)"
+							size="small"
+							fullWidth
+							value={userId()}
+							onChange={(_event, value) => setUserId(value)}
+						/>
+					</Show>
 				</DialogContentText>
 			</DialogContent>
 			<DialogActions>
@@ -265,6 +278,10 @@ const AthlonGame = () => {
 	const {gameData, ruleData} = useGameBySlug(param.id, () => param.ruleId);
 	const authState = useAuth(auth);
 
+	// 開始ボタンを押した人だけが参加できる競技 (duration が設定されている競技)
+	const participation = useParticipation(() => gameData.data?.[0]?.id, () => gameData.data?.[0]);
+	const usesParticipation = createMemo(() => typeof gameData.data?.[0]?.duration === 'number');
+
 	const scoreRecordErrorMessage = createMemo(() => {
 		if (!gameData.data?.[0]?.isScoreUserEditable) {
 			return 'この競技はスコアを手動入力できません';
@@ -274,10 +291,23 @@ const AthlonGame = () => {
 			return 'ログインしてください';
 		}
 
+		if (usesParticipation() && !participation.loading()) {
+			if (!participation.isStarted()) {
+				return '競技を開始してから記録してください';
+			}
+			if (participation.isFinished()) {
+				return '競技は終了しています';
+			}
+		}
+
 		return null;
 	});
 
 	const isUserResettable = createMemo(() => gameData.data?.[0]?.isUserResettable === true);
+	const isGameAdmin = createMemo(() => {
+		const uid = authState.data?.uid;
+		return Boolean(uid) && (gameData.data?.[0]?.admins?.includes(uid as string) ?? false);
+	});
 
 	const scoreRecordTippyProps = createMemo(() => ({
 		disabled: scoreRecordErrorMessage() === null,
@@ -416,7 +446,7 @@ const AthlonGame = () => {
 													スコアを記録する
 												</Button>
 											</div>
-											{isUserResettable() && (
+											{(isUserResettable() || isGameAdmin()) && (
 												<Button
 													size="large"
 													variant="contained"
@@ -473,6 +503,9 @@ const AthlonGame = () => {
 							<Doc data={athlonData}>
 								{(athlon) => <AdventGameInfo athlon={athlon} game={game}/>}
 							</Doc>
+							<Show when={usesParticipation() && authState.data?.uid}>
+								<ParticipationGate game={game} participation={participation}/>
+							</Show>
 							<MarkdownWithMath content={game.description}/>
 							<ScoreDescriptionSection game={game}/>
 						</>
@@ -502,16 +535,20 @@ const AthlonGame = () => {
 							setScoreRecordDialogOpen(false);
 						};
 
-						const handleReset = async () => {
+						const handleReset = async (targetUserId?: string) => {
 							await resetGameSubmission({
 								gameId: game.id,
+								userId: targetUserId,
 							});
 
-							if (game.rule.path === 'gameRules/typing-japanese') {
-								resetTypingJapanese(game.id);
-							}
-							if (game.rule.path === 'gameRules/cnn-reversing') {
-								resetCnnReversing(game.id);
+							// ローカルに保存された進捗は自分自身のリセットのときだけ消す
+							if (targetUserId === undefined || targetUserId === uid) {
+								if (game.rule.path === 'gameRules/typing-japanese') {
+									resetTypingJapanese(game.id);
+								}
+								if (game.rule.path === 'gameRules/cnn-reversing') {
+									resetCnnReversing(game.id);
+								}
 							}
 
 							setResetDialogOpen(false);
@@ -560,6 +597,7 @@ const AthlonGame = () => {
 									open={resetDialogOpen()}
 									onClose={handleCloseDialog}
 									onReset={handleReset}
+									isAdmin={isGameAdmin()}
 								/>
 							</>
 						);
