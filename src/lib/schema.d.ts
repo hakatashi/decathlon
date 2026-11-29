@@ -127,6 +127,10 @@ export interface Game extends DocumentData {
 	kind?: 'weekday' | 'weekend',
 	publishAt?: Timestamp,
 	duration?: number | null,
+	/** Set by the `announceAdventGames` scheduled function once the start announcement has been posted to Slack. */
+	announcedAt?: Timestamp,
+	/** Same as `announcedAt`, but for the preview announcement of weekend games (posted at 0:00 JST of the day). */
+	previewAnnouncedAt?: Timestamp,
 }
 
 export interface Score extends DocumentData {

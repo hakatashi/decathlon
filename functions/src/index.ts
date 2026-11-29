@@ -13,6 +13,7 @@ import type {Athlon, Game, PromptEngineeringVote, ReferenceRecord, Score, Typing
 import {db} from './firebase.js';
 import {calculateRanking, calculateReferenceRecordRankings, updatePromptEngineeringScores} from './scores.js';
 
+export * from './advent.js';
 export * from './submissions.js';
 export * from './executions.js';
 
