@@ -10,6 +10,7 @@ import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, onMount, Show} from 'solid-js';
 import {headerText, setArenaTitle, setHeaderText, useUser} from '../arenas';
 import styles from './typing-japanese.module.css';
+import {isGamePublished} from '~/../lib/advent';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Game, TypingJapaneseConfiguration, TypingJapaneseSubmission, UseFireStoreReturn} from '~/lib/schema';
@@ -156,6 +157,9 @@ const TypingJapanese = () => {
 		}
 	});
 
+	const [nowSignal, setNow] = createSignal(Date.now());
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, nowSignal()) : false));
+
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {
 			throw new PageNotFoundError();
@@ -175,7 +179,7 @@ const TypingJapanese = () => {
 
 			const startTimeString = localStorage.getItem(`typing-japanese_${gameId}_startTime`);
 			const startTime = startTimeString ? Number.parseFloat(startTimeString) : null;
-			if (savedConfig.enabled && startTime !== null) {
+			if (published() && startTime !== null) {
 				setPhase('playing');
 			}
 
@@ -194,6 +198,7 @@ const TypingJapanese = () => {
 	});
 
 	const intervalId = setInterval(() => {
+		setNow(Date.now());
 		const startTimeString = localStorage.getItem(`typing-japanese_${gameId}_startTime`);
 		const startTime = startTimeString ? parseFloat(startTimeString) : null;
 		const now = Date.now();
@@ -221,7 +226,7 @@ const TypingJapanese = () => {
 	});
 
 	const handleStartGame = () => {
-		if (phase() !== 'waiting' || !config().enabled) {
+		if (phase() !== 'waiting' || !published()) {
 			return;
 		}
 
@@ -281,13 +286,13 @@ const TypingJapanese = () => {
 				<Show when={phase() === 'waiting'}>
 					<Button
 						class={styles.startButton}
-						disabled={!config().enabled}
+						disabled={!published()}
 						onClick={handleStartGame}
 						variant="contained"
 						size="large"
 						sx={{position: 'absolute'}}
 					>
-						{config().enabled
+						{published()
 							? 'クリック or Enterキーで開始'
 							: '競技開始まで少々お待ちください'}
 					</Button>

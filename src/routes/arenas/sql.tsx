@@ -8,6 +8,7 @@ import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Swi
 import type {QueryExecResult} from 'sql.js';
 import {setArenaTitle, useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
+import {isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
@@ -683,6 +684,9 @@ const SqlContest = () => {
 		}
 	});
 
+	const [now, setNow] = createSignal(Date.now());
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+
 	createEffect(() => {
 		if (gameData.loading) {
 			return;
@@ -698,7 +702,7 @@ const SqlContest = () => {
 
 		setPhase('waiting');
 
-		if ((gameData.data.configuration as SqlConfiguration).enabled) {
+		if (published()) {
 			setPhase('playing');
 
 			if (gameData.data.endAt && gameData.data.endAt.toDate() <= new Date()) {
@@ -708,6 +712,7 @@ const SqlContest = () => {
 	});
 
 	const intervalId = setInterval(() => {
+		setNow(Date.now());
 		if (
 			phase() === 'playing' &&
 			gameData.data?.endAt &&

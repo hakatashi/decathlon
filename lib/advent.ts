@@ -5,15 +5,16 @@ interface TimestampLike {
 }
 
 /**
- * Returns whether the game is visible to participants at the given time.
- * Games without `publishAt` are always considered published.
+ * Returns whether the game is published at the given time.
+ * If `publishAt` is set, the game is published once that time has come.
+ * Otherwise it falls back to the legacy `configuration.enabled` flag.
  */
-export const isGamePublished = (game: Pick<Game, 'publishAt'>, now: Date | number) => {
-	if (!game.publishAt) {
-		return true;
+export const isGamePublished = (game: Pick<Game, 'publishAt' | 'configuration'>, now: Date | number) => {
+	if (game.publishAt) {
+		const nowMillis = typeof now === 'number' ? now : now.getTime();
+		return (game.publishAt as TimestampLike).toMillis() <= nowMillis;
 	}
-	const nowMillis = typeof now === 'number' ? now : now.getTime();
-	return (game.publishAt as TimestampLike).toMillis() <= nowMillis;
+	return (game.configuration as {enabled?: boolean} | undefined)?.enabled === true;
 };
 
 /**

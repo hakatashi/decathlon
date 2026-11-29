@@ -428,7 +428,7 @@ const AthlonGame = () => {
 																target="_blank"
 																rel="noopener noreferer"
 																href={link.url}
-																disabled={!isGamePublished(game, Date.now())}
+																disabled={Boolean(game.publishAt) && !isGamePublished(game, Date.now())}
 															>
 																{link.label}
 															</Button>

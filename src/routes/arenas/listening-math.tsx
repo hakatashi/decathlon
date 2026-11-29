@@ -322,7 +322,7 @@ const ListeningMathArena = (props: {game: Game, gameId: string}) => {
 				<Match when={!isGamePublished(props.game, now())}>
 					<Alert severity="info">この競技はまだ公開されていません。</Alert>
 				</Match>
-				<Match when={questions().length === 0 || config().enabled === false}>
+				<Match when={questions().length === 0}>
 					<Alert severity="info">競技開始まで少々お待ちください。</Alert>
 				</Match>
 				<Match when={phase() === 'loading'}>

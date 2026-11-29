@@ -13,6 +13,7 @@ import type {JSX} from 'solid-js';
 import {SolidMarkdown} from 'solid-markdown';
 import {setArenaTitle, setHeaderText, useUser} from '../arenas';
 import styles from './cnn-reversing.module.css';
+import {isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
@@ -187,7 +188,11 @@ const CnnReversing = () => {
 		const uid = user()?.uid;
 		return uid !== undefined && (gameData.data?.admins ?? []).includes(uid);
 	});
-	const canStart = createMemo(() => config()?.enabled === true || isAdmin());
+	const [now, setNow] = createSignal(Date.now());
+	const nowTimer = setInterval(() => setNow(Date.now()), 1000);
+	onCleanup(() => clearInterval(nowTimer));
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+	const canStart = createMemo(() => published() || isAdmin());
 
 	const [phase, setPhase] = createSignal<Phase>('loading');
 	const [model, setModel] = createSignal<CnnModel | null>(null);
@@ -581,7 +586,7 @@ const CnnReversing = () => {
 
 	return (
 		<main class={styles.app}>
-			<Show when={config()?.enabled === false && isAdmin()}>
+			<Show when={!published() && isAdmin()}>
 				<Alert severity="warning" sx={{mb: 2}}>
 					この競技はまだ公開されていません。管理者としてプレビューしています。
 				</Alert>

@@ -8,6 +8,7 @@ import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {setArenaTitle, setHeaderText, useUser} from '../arenas';
 import styles from './bitflip-procon.module.css';
+import {isGamePublished} from '~/../lib/advent';
 import {countBitflips} from '~/../lib/bitflip';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
@@ -719,6 +720,9 @@ const BitflipProcon = () => {
 		}
 	});
 
+	const [now, setNow] = createSignal(Date.now());
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+
 	createEffect(() => {
 		if (gameData.loading) {
 			return;
@@ -734,7 +738,7 @@ const BitflipProcon = () => {
 
 		setPhase('waiting');
 
-		if ((gameData.data.configuration as BitflipProconConfiguration).enabled) {
+		if (published()) {
 			setPhase('playing');
 
 			if (gameData.data.endAt && gameData.data.endAt.toDate() <= new Date()) {
@@ -744,6 +748,7 @@ const BitflipProcon = () => {
 	});
 
 	const intervalId = setInterval(() => {
+		setNow(Date.now());
 		if (
 			phase() === 'playing' &&
 			gameData.data?.endAt &&
