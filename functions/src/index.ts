@@ -229,7 +229,8 @@ export const resetGameSubmission = onCall(async (request) => {
 
 	assert(typeof gameId === 'string');
 	assert(typeof uid === 'string');
-	assert(userId === undefined || typeof userId === 'string');
+	// httpsCallable は undefined を null に変換して送信するため、null も未指定として扱う
+	assert(userId === undefined || userId === null || typeof userId === 'string');
 
 	const gameDoc = await (db.collection('games') as CollectionReference<Game>).doc(gameId).get();
 	assert(gameDoc.exists);

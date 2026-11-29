@@ -539,7 +539,7 @@ const AthlonGame = () => {
 						const handleReset = async (targetUserId?: string) => {
 							await resetGameSubmission({
 								gameId: game.id,
-								userId: targetUserId,
+								...targetUserId === undefined ? {} : {userId: targetUserId},
 							});
 
 							// ローカルに保存された進捗は自分自身のリセットのときだけ消す
