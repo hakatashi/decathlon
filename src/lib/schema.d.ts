@@ -127,8 +127,10 @@ export interface Game extends DocumentData {
 	kind?: 'weekday' | 'weekend',
 	publishAt?: Timestamp,
 	duration?: number | null,
+
 	/** Set by the `announceAdventGames` scheduled function once the start announcement has been posted to Slack. */
 	announcedAt?: Timestamp,
+
 	/** Same as `announcedAt`, but for the preview announcement of weekend games (posted at 0:00 JST of the day). */
 	previewAnnouncedAt?: Timestamp,
 }
@@ -378,6 +380,38 @@ export interface TypingJapaneseConfiguration {
 	textUrl?: string,
 }
 
+export interface ListeningMathQuestion {
+
+	/** 問題の読み上げ音声の URL */
+	audioUrl: string,
+
+	/** 問題文 (読み上げの書き起こし)。回答終了後に表示する */
+	text: string,
+
+	/** 正解。回答終了後に表示する */
+	answer: string,
+
+	/** 解説 (Markdown。`$...$` で数式を書ける)。回答終了後に表示する */
+	explanation: string,
+
+	/** 出典 */
+	source?: string,
+}
+
+export interface ListeningMathConfiguration {
+	enabled?: boolean,
+
+	/** 音声再生チェック用の音声の URL */
+	checkAudioUrl?: string,
+
+	/** 問題と問題の読み上げ間隔 (秒)。省略時は 1 秒 */
+	intervalSeconds?: number,
+
+	/** 最後の問題の読み上げ終了から回答終了の合図までの時間 (秒)。省略時は 10 秒 */
+	finishDelaySeconds?: number,
+	questions: ListeningMathQuestion[],
+}
+
 export interface CnnReversingConfiguration {
 	enabled: boolean,
 	duration: number,
@@ -486,6 +520,7 @@ type Configuration =
 	QuantumComputingConfigurationV1 |
 	PromptEngineeringConfiguration |
 	TypingJapaneseConfiguration |
+	ListeningMathConfiguration |
 	CnnReversingConfiguration |
 	SqlConfiguration |
 	EsolangConfiguration;

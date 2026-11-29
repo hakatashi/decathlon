@@ -24,6 +24,7 @@ import useAthlon from '~/lib/useAthlon';
 import useGameBySlug from '~/lib/useGameBySlug';
 import useParticipation from '~/lib/useParticipation';
 import {reset as resetCnnReversing} from '~/routes/arenas/cnn-reversing';
+import {reset as resetListeningMath} from '~/routes/arenas/listening-math';
 import {reset as resetTypingJapanese} from '~/routes/arenas/typing-japanese';
 
 interface Props {
@@ -548,6 +549,9 @@ const AthlonGame = () => {
 								}
 								if (game.rule.path === 'gameRules/cnn-reversing') {
 									resetCnnReversing(game.id);
+								}
+								if (game.rule.path === 'gameRules/listening-math') {
+									resetListeningMath(game.id);
 								}
 							}
 

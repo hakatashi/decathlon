@@ -80,6 +80,13 @@ In the `bitflip-procon` game (`src/routes/arenas/bitflip-procon.tsx`), participa
 - The challenge binary is stored in Cloud Storage at `assets/bitflip-procon/{filename}` (`configuration.files`).
 - Binaries are executed by the `hakatashi/bitflip-procon` image (defined in `../diff-challenge/langs/bitflip-procon`).
 
+### Listening Math
+In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions are read aloud one after another in the browser; scoring is a self-reported correct count entered via the normal score record dialog (`isScoreUserEditable`).
+
+- `ListeningMathConfiguration` (`src/lib/schema.d.ts`) holds everything, including answers and explanations (participants are trusted): `questions[]` (`audioUrl`, `text`, `answer`, `explanation` with `$...$` math, `source`), `checkAudioUrl`, `intervalSeconds` (default 1) and `finishDelaySeconds` (default 10).
+- Playback is derived from a timeline (`src/lib/listeningMath.ts`) based on the audio durations and the start time, so reloading mid-playback resumes at the right position. Pressing start creates `games/{gameId}/participations/{uid}`, which makes the game one-shot per user. The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
+- Audio files live in Cloud Storage (uploaded by `decathlon-infra/listening_math_audio.tf`).
+
 ### Rule Categories
 `Game.ruleCategories` is an array of `DocumentReference<Rule>` pointing to documents in the `rules` collection. Categories are displayed as chips on the game detail page. The `rules` collection is admin-only writable; pages at `/rules` and `/rules/{ruleId}` allow admins to manage rule documents with Markdown descriptions.
 
