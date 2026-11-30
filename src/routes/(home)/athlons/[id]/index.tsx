@@ -79,15 +79,11 @@ const Home = () => {
 			<Container maxWidth="md">
 				<Doc data={athlonData}>
 					{(athlon) => (
-						<MarkdownWithMath content={athlon.description}/>
-					)}
-				</Doc>
-				<Doc data={athlonData}>
-					{(athlon) => (
 						<Show
 							when={athlon.type === 'advent-calendar'}
 							fallback={(
 								<>
+									<MarkdownWithMath content={athlon.description}/>
 									<Head>
 										競技一覧
 									</Head>
@@ -122,6 +118,9 @@ const Home = () => {
 							<Doc data={gamesData}>
 								{(games) => <AdventCalendar athlonId={param.id} athlon={athlon} games={games}/>}
 							</Doc>
+							<Box mt={5}>
+								<MarkdownWithMath content={athlon.description}/>
+							</Box>
 						</Show>
 					)}
 				</Doc>
