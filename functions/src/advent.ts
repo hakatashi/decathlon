@@ -183,7 +183,7 @@ const markWeekFrozen = (athlonRef: DocumentReference<Athlon>, weekIndex: number)
  * Idempotent: every step can be re-run, and `frozen` is set last so that a failed run is retried by the next one.
  */
 export const freezeAdventWeeks = onSchedule({
-	schedule: 'every 1 minutes',
+	schedule: '0 * * * *',
 	timeZone: 'Asia/Tokyo',
 	retryCount: 0,
 }, async () => {
