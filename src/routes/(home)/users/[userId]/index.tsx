@@ -227,8 +227,11 @@ const UserDetail = () => {
 		),
 	);
 
+	// The collection group also matches the weekly rankings, which are the only entries with `week`.
+	const overallRankings = createMemo(() => rankingsData.data?.filter((ranking) => ranking.week === undefined));
+
 	const sortedRankings = createMemo(() => {
-		const rankings = rankingsData.data;
+		const rankings = overallRankings();
 		const athlons = athlonsData.data;
 		if (!rankings || !athlons) {
 			return [];
@@ -243,7 +246,7 @@ const UserDetail = () => {
 	});
 
 	const stats = createMemo(() => {
-		const rankings = rankingsData.data;
+		const rankings = overallRankings();
 		if (!rankings || rankings.length === 0) {
 			return null;
 		}

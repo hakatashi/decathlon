@@ -61,8 +61,10 @@ const Athlons = () => {
 									</Typography>
 									<Doc data={athlonRankingsData}>
 										{(athlonRankings) => {
+											// The collection group also matches the weekly rankings, which are the only entries with `week`.
 											const athlonRanking = athlonRankings
-												.filter((ranking) => ranking.athlonId === athlon.id && !ranking.referenceRecordId)
+												.filter((ranking) => ranking.athlonId === athlon.id)
+												.filter((ranking) => ranking.week === undefined && !ranking.referenceRecordId)
 												.sort((a, b) => a.rank - b.rank);
 
 											return (
