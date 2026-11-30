@@ -132,6 +132,9 @@ export interface Game extends DocumentData {
 	week?: number,
 	kind?: 'weekday' | 'weekend',
 	publishAt?: Timestamp,
+
+	/** 複数の競技で共通のアリーナを使う場合の種別。gameRule とは独立に、競技ごとに個別の gameRule を持てる */
+	arena?: 'problem-solving',
 	duration?: number | null,
 }
 

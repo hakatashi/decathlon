@@ -555,7 +555,7 @@ const ProblemSolving = () => {
 		if (gameData.data === null || gameData.error) {
 			throw new PageNotFoundError();
 		}
-		if (gameData.data && gameData.data.rule.path !== 'gameRules/problem-solving') {
+		if (gameData.data && gameData.data.arena !== 'problem-solving') {
 			throw new PageNotFoundError();
 		}
 	});

@@ -88,7 +88,7 @@ In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions
 - Audio files live in Cloud Storage (uploaded by `decathlon-infra/listening_math_audio.tf`).
 
 ### Problem Solving
-The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Rule id: `gameRules/problem-solving`.
+The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Games using it set `Game.arena = 'problem-solving'` (the arena, Firestore rules and `resetGameSubmission` all key on this field, not on the game rule), so each contest can have its own `gameRules` document (name, icon, description) while sharing the arena.
 
 - `ProblemSolvingConfiguration` (`src/lib/schema.d.ts`): `problems[]` (`statement` Markdown, `image`, `score`, `answers`, per-problem `normalizer` and `validator`, `hints[]`) and `wrongPenaltySeconds` (per game; 0 means no penalty). Correct answers live in the configuration (participants are trusted) and answers are judged on the client.
 - Normalizers (`none`, `trim`, `nfkc`, `nfkc-ignore-space`, `hiragana`, `katakana`, `loose`) and validators (`none`, `hiragana-only`, `hiragana-palindrome`, `sorted-chars-match`) are implemented in `lib/problemSolving.ts`; the configuration only selects one by name. An answer that fails the validator cannot be submitted and is neither a wrong answer nor penalized.
