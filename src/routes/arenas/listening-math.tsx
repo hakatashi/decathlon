@@ -55,6 +55,7 @@ const ListeningMathArena = (props: {game: Game, gameId: string}) => {
 	player.preload = 'auto';
 	let audioContext: AudioContext | null = null;
 	let playingIndex = -1;
+	let playToken = 0;
 	let beeped = false;
 
 	onCleanup(() => {
@@ -155,13 +156,20 @@ const ListeningMathArena = (props: {game: Game, gameId: string}) => {
 
 	const playQuestion = (index: number, offsetMs: number) => {
 		playingIndex = index;
+		const token = ++playToken;
 		player.src = questions()[index].audioUrl;
 		if (offsetMs > 300) {
 			player.addEventListener('loadedmetadata', () => {
-				player.currentTime = offsetMs / 1000;
+				if (token === playToken) {
+					player.currentTime = offsetMs / 1000;
+				}
 			}, {once: true});
 		}
 		player.play().catch(() => {
+			// 後続の再生で src が差し替えられたことによる中断は無視する
+			if (token !== playToken) {
+				return;
+			}
 			// 自動再生がブラウザに止められた。ボタンを押してもらう
 			playingIndex = -1;
 			setGestureDone(false);
@@ -228,6 +236,7 @@ const ListeningMathArena = (props: {game: Game, gameId: string}) => {
 		}
 		ensureAudioContext();
 		playingIndex = -1;
+		playToken++;
 		player.src = url;
 		player.play().then(() => setCheckPlayed(true)).catch((reason: unknown) => setError(`音声を再生できませんでした: ${String(reason)}`));
 	};
