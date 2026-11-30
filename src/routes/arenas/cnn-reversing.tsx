@@ -28,6 +28,12 @@ const MAX_UNDO = 100;
 type Tool = 'pen' | 'eraser' | 'line' | 'rect' | 'filledRect' | 'ellipse' | 'filledEllipse' | 'fill';
 type Phase = 'loading' | 'waiting' | 'playing' | 'submitting' | 'finished';
 
+interface LoadedModel {
+	cnn: CnnModel,
+	// The raw output for a blank canvas, which is subtracted so that a blank canvas scores 0
+	blankOutput: number,
+}
+
 interface Evaluation {
 	score: number,
 	image: string,
@@ -46,6 +52,8 @@ const loadEvaluations = (gameId: string): Evaluation[] => {
 };
 
 const formatScore = (score: number) => score.toFixed(3);
+
+const computeScore = ({cnn, blankOutput}: LoadedModel, image: Bitmap) => runCnn(cnn, image) - blankOutput;
 
 // Background color for a score: red (<= -10) -> yellow (0) -> green (>= 10)
 const scoreColor = (score: number) => {
@@ -195,11 +203,17 @@ const CnnReversing = () => {
 	const canStart = createMemo(() => published() || isAdmin());
 
 	const [phase, setPhase] = createSignal<Phase>('loading');
-	const [model, setModel] = createSignal<CnnModel | null>(null);
+	const [model, setModel] = createSignal<LoadedModel | null>(null);
 	const [modelError, setModelError] = createSignal<string | null>(null);
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
 	const [confirmOpen, setConfirmOpen] = createSignal(false);
 	const [remainingText, setRemainingText] = createSignal('');
+	const [elapsed, setElapsed] = createSignal(0);
+	const visibleHints = createMemo(() => (
+		(config()?.hints ?? [])
+			.filter((hint) => hint.showAfter <= elapsed())
+			.sort((a, b) => a.showAfter - b.showAfter)
+	));
 
 	// Canvas state
 	let bitmap: Bitmap = new Uint8Array(SIZE * SIZE);
@@ -277,7 +291,8 @@ const CnnReversing = () => {
 				if (!response.ok) {
 					throw new Error(`HTTP ${response.status}`);
 				}
-				setModel(parseCnnModel(await response.arrayBuffer()));
+				const cnn = parseCnnModel(await response.arrayBuffer());
+				setModel({cnn, blankOutput: runCnn(cnn, new Uint8Array(SIZE * SIZE))});
 			} catch (error) {
 				setModelError(`モデルの読み込みに失敗しました: ${error}`);
 			}
@@ -300,7 +315,7 @@ const CnnReversing = () => {
 		if (result === null) {
 			const startTime = getStartTime() ?? Date.now();
 			result = {
-				score: runCnn(currentModel, bitmap),
+				score: computeScore(currentModel, bitmap),
 				image: encodeCnnImage(bitmap),
 				elapsed: Math.min(Date.now() - startTime, config()?.duration ?? Infinity),
 			};
@@ -376,7 +391,9 @@ const CnnReversing = () => {
 		if (startTime === null || !duration || phase() !== 'playing') {
 			return;
 		}
-		const remaining = Math.max(Math.ceil((duration - (Date.now() - startTime)) / 1000), 0);
+		const currentElapsed = Date.now() - startTime;
+		setElapsed(currentElapsed);
+		const remaining = Math.max(Math.ceil((duration - currentElapsed) / 1000), 0);
 		const text = `${Math.floor(remaining / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`;
 		setHeaderText(text);
 		setRemainingText(text);
@@ -406,7 +423,7 @@ const CnnReversing = () => {
 		setIsEvaluating(true);
 		// Yield to the renderer so that the progress indicator becomes visible
 		setTimeout(() => {
-			const score = runCnn(currentModel, bitmap);
+			const score = computeScore(currentModel, bitmap);
 			const next = [...evaluations(), {score, image: encodeCnnImage(bitmap), elapsed: Date.now() - startTime}];
 			setEvaluations(next);
 			localStorage.setItem(storageKey(gameId, 'evaluations'), JSON.stringify(next));
@@ -618,13 +635,19 @@ const CnnReversing = () => {
 						</Typography>
 						<Typography variant="body1" component="p" gutterBottom>
 							128×128 の白黒画像を入力するとスコアを1つ出力する、秘密のCNNが用意されています。
-							画像を描いて「評価する」を押すと、その画像に対するCNNの出力 (ロジット) が表示されます。
+							画像を描いて「評価する」を押すと、その画像のスコアが表示されます。
+							スコアはCNNの出力 (ロジット) に、何も描いていない画像のスコアが0になるような定数を加えた値です。
 							何度も評価しながらCNNが何を見ているのかを推理し、なるべく高いスコアを目指してください。
 						</Typography>
 						<Typography variant="body1" component="p" gutterBottom>
 							制限時間は{Math.round((config()?.duration ?? 0) / 60000)}分です。
 							制限時間中に評価した画像のうち、最もスコアが高いものが自動的に提出されます。
 						</Typography>
+						<Show when={config()?.hints?.length}>
+							<Typography variant="body1" component="p" gutterBottom>
+								競技中は、時間の経過に応じてヒントが表示されます。
+							</Typography>
+						</Show>
 						<Typography variant="body2" component="p" sx={{color: 'text.secondary', mb: 2}}>
 							モデルの重みはブラウザにダウンロードされますが、開発者ツールでの解析・APIの直接呼び出しなどは行わず、
 							画面上のペイントツールのみでプレイしてください。
@@ -714,37 +737,31 @@ const CnnReversing = () => {
 						<Typography variant="h4" component="p" align="center" class={styles.timer}>
 							残り時間 {remainingText()}
 						</Typography>
-						<Stack direction="row" gap={1}>
-							<Button
-								variant="contained"
-								size="large"
-								startIcon={isEvaluating() ? <CircularProgress size={20} color="inherit"/> : <Send/>}
-								onClick={handleEvaluate}
-								disabled={isEvaluating() || isDrawingDisabled()}
-								sx={{flexGrow: 1}}
-							>
-								評価する (Ctrl+Enter)
-							</Button>
-							<Button
-								variant="outlined"
-								color="error"
-								onClick={() => setConfirmOpen(true)}
-								disabled={isDrawingDisabled()}
-							>
-								終了
-							</Button>
-						</Stack>
+						<Button
+							variant="contained"
+							size="large"
+							fullWidth
+							startIcon={isEvaluating() ? <CircularProgress size={20} color="inherit"/> : <Send/>}
+							onClick={handleEvaluate}
+							disabled={isEvaluating() || isDrawingDisabled()}
+						>
+							評価する (Ctrl+Enter)
+						</Button>
 						<Stack direction="row" gap={2} sx={{my: 2}}>
 							<Paper variant="outlined" class={styles.scoreBox}>
 								<Typography variant="caption" sx={{color: 'text.secondary'}}>最新のスコア</Typography>
 								<Typography variant="h4" component="p">
 									{latest() ? formatScore(latest()?.score ?? 0) : '-'}
 								</Typography>
-								<Show when={latest()}>
-									{(evaluation) => (
-										<Typography variant="caption" sx={{color: 'text.secondary'}}>
-											確率換算: {(sigmoid(evaluation().score) * 100).toPrecision(4)}%
-										</Typography>
+								<Show when={model()}>
+									{(loaded) => (
+										<Show when={latest()}>
+											{(evaluation) => (
+												<Typography variant="caption" sx={{color: 'text.secondary'}}>
+													確率換算: {(sigmoid(evaluation().score + loaded().blankOutput) * 100).toPrecision(4)}%
+												</Typography>
+											)}
+										</Show>
 									)}
 								</Show>
 							</Paper>
@@ -758,6 +775,30 @@ const CnnReversing = () => {
 								</Typography>
 							</Paper>
 						</Stack>
+						<Stack direction="row" justifyContent="flex-end" sx={{mb: 2}}>
+							<Button
+								variant="outlined"
+								color="error"
+								onClick={() => setConfirmOpen(true)}
+								disabled={isDrawingDisabled()}
+							>
+								終了
+							</Button>
+						</Stack>
+						<Show when={visibleHints().length > 0}>
+							<Stack gap={1} sx={{mb: 2}}>
+								<For each={visibleHints()}>
+									{(hint) => (
+										<Alert severity="info">
+											<Typography variant="subtitle2" component="h3">
+												ヒント ({formatElapsed(hint.showAfter)}経過)
+											</Typography>
+											<SolidMarkdown class="markdown" children={hint.text} remarkPlugins={[remarkGfm]} linkTarget="_blank"/>
+										</Alert>
+									)}
+								</For>
+							</Stack>
+						</Show>
 						<Typography variant="subtitle2" component="h3" gutterBottom>
 							評価履歴 (クリックでキャンバスに読み込み)
 						</Typography>

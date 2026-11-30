@@ -501,16 +501,28 @@ export interface ProblemSolvingHintOpening extends DocumentData {
 	openedAt: Timestamp,
 }
 
+export interface CnnReversingHint {
+
+	/** 競技開始からこのヒントを表示するまでの時間 (ミリ秒) */
+	showAfter: number,
+
+	/** Markdown */
+	text: string,
+}
+
 export interface CnnReversingConfiguration {
 	enabled: boolean,
 	duration: number,
 	modelUrl: string,
+	hints?: CnnReversingHint[],
 	explanation?: string,
 }
 
 export interface CnnReversingSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,
 	userId: string,
+
+	/** CNN の出力 (ロジット) から、白紙を入力したときの出力を引いた値 */
 	score: number,
 	image: string,
 	evaluationCount: number,

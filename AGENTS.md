@@ -87,6 +87,12 @@ In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions
 - Playback is derived from a timeline (`src/lib/listeningMath.ts`) based on the audio durations and the start time, so reloading mid-playback resumes at the right position. Pressing start creates `games/{gameId}/participations/{uid}`, which makes the game one-shot per user. The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
 - Audio files live in Cloud Storage (uploaded by `decathlon-infra/listening_math_audio.tf`).
 
+### CNN Reversing
+In the `cnn-reversing` game (`src/routes/arenas/cnn-reversing.tsx`), participants paint a 128x128 binary image and try to maximize the output of a secret CNN, which runs in the browser (`src/lib/cnn.ts`).
+
+- The score is the model output (logit) minus the output for a blank canvas, so a blank canvas always scores 0. The offset is computed from the loaded model, not configured. Negative scores are recorded as `rawScore` 0.
+- `CnnReversingConfiguration.hints[]` (`showAfter` in milliseconds from the participant's start, `text` in Markdown) are shown during the run once their time has passed.
+
 ### Problem Solving
 The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Games using it set `Game.arena = 'problem-solving'` (the arena, Firestore rules and `resetGameSubmission` all key on this field, not on the game rule), so each contest can have its own `gameRules` document (name, icon, description) while sharing the arena.
 
