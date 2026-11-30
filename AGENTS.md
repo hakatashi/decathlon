@@ -83,7 +83,7 @@ In the `bitflip-procon` game (`src/routes/arenas/bitflip-procon.tsx`), participa
 ### Listening Math
 In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions are read aloud one after another in the browser; scoring is a self-reported correct count entered via the normal score record dialog (`isScoreUserEditable`).
 
-- `ListeningMathConfiguration` (`src/lib/schema.d.ts`) holds everything, including answers and explanations (participants are trusted): `questions[]` (`audioUrl`, `text`, `answer`, `explanation` with `$...$` math, `source`), `checkAudioUrl`, `intervalSeconds` (default 1) and `finishDelaySeconds` (default 10).
+- `ListeningMathConfiguration` (`src/lib/schema.d.ts`) holds everything, including answers and explanations (participants are trusted): `questions[]` (`audioUrl`, `text`, `answer`, `explanation` with `$...$` math, `source`), `checkAudioUrl`, `intervalSeconds` (default 3) and `finishDelaySeconds` (default 10).
 - Playback is derived from a timeline (`src/lib/listeningMath.ts`) based on the audio durations and the start time, so reloading mid-playback resumes at the right position. Pressing start creates `games/{gameId}/participations/{uid}`, which makes the game one-shot per user. The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
 - Audio files live in Cloud Storage (uploaded by `decathlon-infra/listening_math_audio.tf`).
 

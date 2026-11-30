@@ -1,4 +1,4 @@
-export const DEFAULT_INTERVAL_SECONDS = 1;
+export const DEFAULT_INTERVAL_SECONDS = 3;
 export const DEFAULT_FINISH_DELAY_SECONDS = 10;
 
 export interface ListeningMathSchedule {

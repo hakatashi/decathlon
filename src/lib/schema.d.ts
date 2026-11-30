@@ -417,7 +417,7 @@ export interface ListeningMathConfiguration {
 	/** 音声再生チェック用の音声の URL */
 	checkAudioUrl?: string,
 
-	/** 問題と問題の読み上げ間隔 (秒)。省略時は 1 秒 */
+	/** 問題と問題の読み上げ間隔 (秒)。省略時は 3 秒 */
 	intervalSeconds?: number,
 
 	/** 最後の問題の読み上げ終了から回答終了の合図までの時間 (秒)。省略時は 10 秒 */
