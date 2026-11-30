@@ -8,7 +8,6 @@ import {createMemo, createSignal, For, JSX, onCleanup, Show} from 'solid-js';
 import styles from './AdventLeaderboard.module.css';
 import Doc from './Doc';
 import Username from './Username';
-import {deriveWeeklyRanking} from '~/lib/adventRanking';
 import type {Athlon, AthlonWeek, Game, GameRule, RankingEntry, ReferenceRecord} from '~/lib/schema';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -131,11 +130,7 @@ const AdventLeaderboard = (props: Props) => {
 		return days.length === 0 ? '' : ` (12/${Math.min(...days)}–${Math.max(...days)})`;
 	};
 
-	const weekRanking = (week: number) => {
-		const stored = weeklyData.find((w) => w.index === week)?.data.data ?? [];
-		// Reference records may be written to the weekly ranking on their own, so they do not tell whether the week has been aggregated.
-		return stored.some((entry) => !entry.referenceRecordId) ? stored : deriveWeeklyRanking(props.ranking, props.games, week);
-	};
+	const weekRanking = (week: number) => weeklyData.find((w) => w.index === week)?.data.data ?? [];
 
 	const currentColumns = createMemo(() => (mode() === 0 ? columns() : columnsOfWeek(mode())));
 	const currentWeeks = createMemo(() => (mode() === 0 ? weekDefinitions() : weekDefinitions().filter((w) => w.index === mode())));
