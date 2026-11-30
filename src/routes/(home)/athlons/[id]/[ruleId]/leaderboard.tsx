@@ -1,5 +1,5 @@
 import {A, useParams} from '@solidjs/router';
-import {Typography, Container, Breadcrumbs, Link, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody, Stack, Chip} from '@suid/material';
+import {Alert, Typography, Container, Breadcrumbs, Link, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody, Stack, Chip} from '@suid/material';
 import {blue, grey} from '@suid/material/colors';
 import {getAuth} from 'firebase/auth';
 import {collection, CollectionReference, getFirestore} from 'firebase/firestore';
@@ -11,7 +11,7 @@ import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import PageTitle from '~/components/PageTitle';
 import Username from '~/components/Username';
-import type {RankingEntry, ReferenceRecord, Score} from '~/lib/schema';
+import type {Game, RankingEntry, ReferenceRecord, Score} from '~/lib/schema';
 import useAthlon from '~/lib/useAthlon';
 import useGameBySlug from '~/lib/useGameBySlug';
 
@@ -31,6 +31,19 @@ const Leaderboard = () => {
 		collection(db, 'athlons', param.id, 'referenceRecords') as CollectionReference<ReferenceRecord>,
 	);
 	const authState = useAuth(auth);
+
+	// 解答提出型の競技は、他の参加者の解答状況が推測できないよう、競技終了後にのみ公開する
+	const isScoreboardHidden = (game: Game) => game.rule.path === 'gameRules/problem-solving' && !(game.endAt && game.endAt.toDate() < new Date());
+
+	// 解答提出型の競技の tiebreakScore は最終正解時間 (秒)
+	const formatTiebreakScore = (game: Game, tiebreakScore: number) => {
+		if (game.rule.path !== 'gameRules/problem-solving') {
+			return tiebreakScore;
+		}
+		const minutes = Math.floor(tiebreakScore / 60);
+		const seconds = tiebreakScore % 60;
+		return `${minutes}:${seconds.toString().padStart(2, '0')}`;
+	};
 
 	return (
 		<main>
@@ -90,7 +103,10 @@ const Leaderboard = () => {
 						);
 
 						return (
-							<>
+							<Show
+								when={!isScoreboardHidden(game)}
+								fallback={<Alert severity="info">この競技のスコアボードは、競技終了後に公開されます。</Alert>}
+							>
 								<Typography variant="body2"><strong>作問者ボーナス</strong> ランキング上位{game.adminBonus.count}名の平均点</Typography>
 								<TableContainer component={Paper}>
 									<Table>
@@ -160,7 +176,7 @@ const Leaderboard = () => {
 																			</TableCell>
 																			<TableCell align="right">
 																				<Show when={!score.isAuthor}>
-																					{score.tiebreakScore}
+																					{formatTiebreakScore(game, score.tiebreakScore)}
 																				</Show>
 																			</TableCell>
 																			<TableCell align="right">
@@ -195,7 +211,7 @@ const Leaderboard = () => {
 																			{gameEntry?.rawScore ?? ''}
 																		</TableCell>
 																		<TableCell align="right">
-																			{gameEntry?.tiebreakScore ?? ''}
+																			{gameEntry ? formatTiebreakScore(game, gameEntry.tiebreakScore) : ''}
 																		</TableCell>
 																		<TableCell align="right">
 																			<strong>
@@ -212,7 +228,7 @@ const Leaderboard = () => {
 										</TableBody>
 									</Table>
 								</TableContainer>
-							</>
+							</Show>
 						);
 					}}
 				</Collection>

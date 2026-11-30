@@ -1,0 +1,459 @@
+import {useSearchParams} from '@solidjs/router';
+import {Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography} from '@suid/material';
+import {getAuth} from 'firebase/auth';
+import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, query, serverTimestamp, setDoc, where} from 'firebase/firestore';
+import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
+import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
+import {setArenaTitle, setHeaderText} from '../arenas';
+import styles from './problem-solving.module.css';
+import {isGamePublished} from '~/../lib/advent';
+import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, validateAnswer} from '~/../lib/problemSolving';
+import type {ProblemResult} from '~/../lib/problemSolving';
+import Doc from '~/components/Doc';
+import MarkdownWithMath from '~/components/MarkdownWithMath';
+import ParticipationGate from '~/components/ParticipationGate';
+import PageNotFoundError from '~/lib/PageNotFoundError';
+import type {Game, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
+
+const formatDuration = (totalSeconds: number) => {
+	const hours = Math.floor(totalSeconds / 3600);
+	const minutes = Math.floor((totalSeconds % 3600) / 60);
+	const seconds = totalSeconds % 60;
+	const pad = (n: number) => n.toString().padStart(2, '0');
+	return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+};
+
+type WithId<T> = T & {id: string};
+
+interface ProblemCardProps {
+	problem: ProblemSolvingProblem,
+	index: number,
+	wrongPenaltySeconds: number,
+	result: ProblemResult | undefined,
+	wrongCount: number,
+	openedHintIds: Set<string>,
+
+	/** 競技が終了していて、提出やヒントの操作ができない */
+	readOnly: boolean,
+	onSubmit: (problem: ProblemSolvingProblem, answer: string) => Promise<'correct' | 'wrong'>,
+	onOpenHint: (problem: ProblemSolvingProblem, hintId: string) => Promise<void>,
+}
+
+const ProblemCard = (props: ProblemCardProps) => {
+	const [answer, setAnswer] = createSignal('');
+	const [busy, setBusy] = createSignal(false);
+	const [message, setMessage] = createSignal<{severity: 'success' | 'error', text: string} | null>(null);
+	const [error, setError] = createSignal<string | null>(null);
+
+	const normalized = createMemo(() => normalizeAnswer(answer(), props.problem.normalizer));
+	// 何も入力していないうちは警告を出さない
+	const invalidReason = createMemo(() => validateAnswer(normalized(), props.problem.validator, props.problem.normalizer));
+	const isSolved = createMemo(() => props.result !== undefined);
+	const canSubmit = createMemo(() => !props.readOnly && !isSolved() && !busy() && invalidReason() === null);
+
+	const handleSubmit = async (event: Event) => {
+		event.preventDefault();
+		if (!canSubmit()) {
+			return;
+		}
+		setBusy(true);
+		setError(null);
+		try {
+			const status = await props.onSubmit(props.problem, answer());
+			setAnswer('');
+			setMessage(status === 'correct'
+				? {severity: 'success', text: '正解です！'}
+				: {severity: 'error', text: props.wrongPenaltySeconds > 0 ? `不正解です (ペナルティ +${props.wrongPenaltySeconds}秒)` : '不正解です'});
+		} catch (reason) {
+			setError(`提出できませんでした: ${String(reason)}`);
+		} finally {
+			setBusy(false);
+		}
+	};
+
+	const handleOpenHint = async (hintId: string, title: string, penaltySeconds: number) => {
+		if (!confirm(`「${title}」を開くと、最終正解時間に ${penaltySeconds} 秒が加算されます。開きますか？`)) {
+			return;
+		}
+		try {
+			await props.onOpenHint(props.problem, hintId);
+		} catch (reason) {
+			setError(`ヒントを開けませんでした: ${String(reason)}`);
+		}
+	};
+
+	return (
+		<section class={`${styles.problem} ${isSolved() ? styles.problemSolved : ''}`}>
+			<div class={styles.problemHeader}>
+				<Typography variant="h5" component="h3">
+					{props.index + 1}. {props.problem.title}
+				</Typography>
+				<Chip label={`${props.problem.score}点`} size="small"/>
+				<Show when={isSolved()}>
+					<Chip label="正解" color="success" size="small"/>
+				</Show>
+			</div>
+			<MarkdownWithMath content={props.problem.statement}/>
+			<Show when={props.problem.image}>
+				<img class={styles.image} src={props.problem.image} alt={`${props.problem.title}の画像`}/>
+			</Show>
+			<Show when={(props.problem.hints?.length ?? 0) > 0}>
+				<Stack spacing={1}>
+					<For each={props.problem.hints}>
+						{(hint) => (
+							<div class={styles.hint}>
+								<Show
+									when={props.openedHintIds.has(hint.id) || props.readOnly}
+									fallback={
+										<Stack direction="row" spacing={1} alignItems="center">
+											<Typography>{hint.title} (+{hint.penaltySeconds}秒)</Typography>
+											<Button
+												size="small"
+												variant="outlined"
+												disabled={isSolved()}
+												onClick={() => handleOpenHint(hint.id, hint.title, hint.penaltySeconds)}
+											>
+												ヒントを開く
+											</Button>
+										</Stack>
+									}
+								>
+									<Typography variant="subtitle2">{hint.title} (+{hint.penaltySeconds}秒)</Typography>
+									<MarkdownWithMath content={hint.content}/>
+								</Show>
+							</div>
+						)}
+					</For>
+				</Stack>
+			</Show>
+			<Show when={props.readOnly}>
+				<Typography variant="body2">正解: {props.problem.answers.join(' / ')}</Typography>
+			</Show>
+			<Show when={!props.readOnly && !isSolved()}>
+				<form class={styles.answerForm} onSubmit={handleSubmit}>
+					<TextField
+						class={styles.answerInput}
+						size="small"
+						label="回答"
+						value={answer()}
+						error={answer().length > 0 && invalidReason() !== null}
+						helperText={answer().length > 0 ? invalidReason() ?? ' ' : ' '}
+						onChange={(_event, value) => setAnswer(value)}
+					/>
+					<Button type="submit" variant="contained" disabled={!canSubmit()}>提出</Button>
+				</form>
+				<Typography variant="caption">
+					有効でない回答は提出できず、誤答にもなりません。
+					<Show when={props.wrongPenaltySeconds > 0}>誤答 1 回につき最終正解時間に {props.wrongPenaltySeconds} 秒が加算されます。</Show>
+				</Typography>
+			</Show>
+			<Show when={message()}>
+				{(current) => <Alert severity={current().severity}>{current().text}</Alert>}
+			</Show>
+			<Show when={error()}>
+				<Alert severity="error">{error()}</Alert>
+			</Show>
+			<Show when={props.wrongCount > 0 && !isSolved()}>
+				<Typography variant="body2">誤答 {props.wrongCount} 回</Typography>
+			</Show>
+		</section>
+	);
+};
+
+const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
+	const app = useFirebaseApp();
+	const db = getFirestore(app);
+	const authState = useAuth(getAuth(app));
+	const gameId = props.gameId;
+
+	const config = createMemo(() => props.game.configuration as ProblemSolvingConfiguration);
+	const problems = createMemo(() => config().problems ?? []);
+	const wrongPenaltySeconds = createMemo(() => config().wrongPenaltySeconds ?? 0);
+
+	const participation = useParticipation(() => gameId, () => props.game);
+
+	const [now, setNow] = createSignal(Date.now());
+	const timer = setInterval(() => setNow(Date.now()), 1000);
+	onCleanup(() => clearInterval(timer));
+
+	const [submissionsData, setSubmissionsData] = createSignal<UseFireStoreReturn<WithId<ProblemSolvingSubmission>[] | undefined> | null>(null);
+	const [hintsData, setHintsData] = createSignal<UseFireStoreReturn<WithId<ProblemSolvingHintOpening>[] | undefined> | null>(null);
+	const [scoreData, setScoreData] = createSignal<UseFireStoreReturn<Score | null | undefined> | null>(null);
+	createEffect(() => {
+		const uid = authState.data?.uid;
+		if (uid) {
+			setSubmissionsData(useFirestore(query(
+				collection(db, 'games', gameId, 'submissions') as CollectionReference<WithId<ProblemSolvingSubmission>>,
+				where('userId', '==', uid),
+			)));
+			setHintsData(useFirestore(query(
+				collection(db, 'games', gameId, 'hintOpenings') as CollectionReference<WithId<ProblemSolvingHintOpening>>,
+				where('userId', '==', uid),
+			)));
+			setScoreData(useFirestore(doc(db, 'games', gameId, 'scores', uid) as DocumentReference<Score>));
+		}
+	});
+
+	// serverTimestamp が確定する前のローカルな書き込みは、時刻が null になっている
+	const submissions = createMemo(() => (submissionsData()?.data ?? [])
+		.flatMap((submission) => (submission.createdAt ? [{...submission, at: submission.createdAt.toMillis()}] : []))
+		.sort((a, b) => a.at - b.at));
+	const hintOpenings = createMemo(() => (hintsData()?.data ?? [])
+		.flatMap((opening) => (opening.openedAt ? [{...opening, at: opening.openedAt.toMillis()}] : [])));
+	const isSettled = createMemo(() => (
+		submissionsData()?.data !== undefined && hintsData()?.data !== undefined && scoreData() !== null && scoreData()?.loading === false &&
+		submissions().length === (submissionsData()?.data ?? []).length &&
+		hintOpenings().length === (hintsData()?.data ?? []).length
+	));
+
+	const score = createMemo(() => {
+		const startedAt = participation.participation()?.startedAt?.toMillis();
+		if (startedAt === undefined) {
+			return null;
+		}
+		return calculateProblemSolvingScore(config(), {
+			startedAt,
+			deadline: participation.deadline(),
+			submissions: submissions().map(({problemId, status, at}) => ({problemId, status, at})),
+			hintOpenings: hintOpenings().map(({problemId, hintId, at}) => ({problemId, hintId, at})),
+		});
+	});
+
+	// 得点を自動的に scores に書き込む (素点は正解した問題の配点の合計、tiebreakScore は最終正解までの秒数)
+	let lastWritten: string | null = null;
+	createEffect(() => {
+		const uid = authState.data?.uid;
+		const current = score();
+		if (!uid || current === null || !isSettled()) {
+			return;
+		}
+		const stored = scoreData()?.data;
+		if (stored ? stored.rawScore === current.rawScore && stored.tiebreakScore === current.tiebreakScore : current.results.size === 0) {
+			return;
+		}
+		const key = `${current.rawScore}/${current.tiebreakScore}`;
+		if (lastWritten === key) {
+			return;
+		}
+		lastWritten = key;
+		setDoc(doc(db, 'games', gameId, 'scores', uid), {
+			athlon: props.game.athlon,
+			rawScore: current.rawScore,
+			tiebreakScore: current.tiebreakScore,
+			user: uid,
+		}).catch(() => {
+			lastWritten = null;
+		});
+	});
+
+	const wrongCountOf = (problemId: string) => submissions().filter((submission) => submission.problemId === problemId && submission.status === 'wrong').length;
+	const openedHintIdsOf = (problemId: string) => new Set(
+		hintOpenings().filter((opening) => opening.problemId === problemId).map((opening) => opening.hintId),
+	);
+
+	const handleSubmit = async (problem: ProblemSolvingProblem, answer: string) => {
+		const uid = authState.data?.uid;
+		if (!uid) {
+			throw new Error('ログインしてください');
+		}
+		const normalized = normalizeAnswer(answer, problem.normalizer);
+		if (validateAnswer(normalized, problem.validator, problem.normalizer) !== null) {
+			throw new Error('有効な回答ではありません');
+		}
+		const status = isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
+		await addDoc(collection(db, 'games', gameId, 'submissions'), {
+			athlon: props.game.athlon,
+			userId: uid,
+			problemId: problem.id,
+			answer,
+			status,
+			createdAt: serverTimestamp(),
+		});
+		return status;
+	};
+
+	const handleOpenHint = async (problem: ProblemSolvingProblem, hintId: string) => {
+		const uid = authState.data?.uid;
+		if (!uid) {
+			throw new Error('ログインしてください');
+		}
+		await setDoc(doc(db, 'games', gameId, 'hintOpenings', `${uid}_${problem.id}_${hintId}`), {
+			userId: uid,
+			problemId: problem.id,
+			hintId,
+			openedAt: serverTimestamp(),
+		});
+	};
+
+	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
+	const readOnly = createMemo(() => participation.isFinished() || isGameEnded());
+
+	const problemTitle = (problemId: string) => problems().find((problem) => problem.id === problemId)?.title ?? problemId;
+
+	const elapsedSeconds = (at: number) => {
+		const startedAt = participation.participation()?.startedAt?.toMillis();
+		return startedAt === undefined ? null : Math.max(0, Math.round((at - startedAt) / 1000));
+	};
+
+	const problemList = () => (
+		<For each={problems()}>
+			{(problem, index) => (
+				<ProblemCard
+					problem={problem}
+					index={index()}
+					wrongPenaltySeconds={wrongPenaltySeconds()}
+					result={score()?.results.get(problem.id)}
+					wrongCount={wrongCountOf(problem.id)}
+					openedHintIds={openedHintIdsOf(problem.id)}
+					readOnly={readOnly()}
+					onSubmit={handleSubmit}
+					onOpenHint={handleOpenHint}
+				/>
+			)}
+		</For>
+	);
+
+	const summary = () => (
+		<Stack spacing={2}>
+			<Typography variant="h5" component="h2">結果</Typography>
+			<Typography>
+				得点: {score()?.rawScore ?? 0} 点 / 最終正解時間 (ペナルティ込み): {(score()?.results.size ?? 0) > 0 ? formatDuration(score()?.tiebreakScore ?? 0) : '-'}
+			</Typography>
+			<TableContainer component={Paper}>
+				<Table size="small">
+					<TableHead>
+						<TableRow>
+							<TableCell>問題</TableCell>
+							<TableCell align="right">配点</TableCell>
+							<TableCell>結果</TableCell>
+							<TableCell align="right">正解時刻</TableCell>
+							<TableCell align="right">誤答</TableCell>
+							<TableCell align="right">ヒント</TableCell>
+						</TableRow>
+					</TableHead>
+					<TableBody>
+						<For each={problems()}>
+							{(problem) => {
+								const result = () => score()?.results.get(problem.id);
+								return (
+									<TableRow>
+										<TableCell>{problem.title}</TableCell>
+										<TableCell align="right">{problem.score}</TableCell>
+										<TableCell>{result() ? '正解' : '-'}</TableCell>
+										<TableCell align="right">{result() ? formatDuration(elapsedSeconds((result() as ProblemResult).solvedAt) ?? 0) : ''}</TableCell>
+										<TableCell align="right">{wrongCountOf(problem.id)}</TableCell>
+										<TableCell align="right">{openedHintIdsOf(problem.id).size}</TableCell>
+									</TableRow>
+								);
+							}}
+						</For>
+					</TableBody>
+				</Table>
+			</TableContainer>
+		</Stack>
+	);
+
+	const history = () => (
+		<Stack spacing={2}>
+			<Typography variant="h5" component="h2">提出履歴</Typography>
+			<TableContainer component={Paper}>
+				<Table size="small">
+					<TableHead>
+						<TableRow>
+							<TableCell>経過時間</TableCell>
+							<TableCell>問題</TableCell>
+							<TableCell>回答</TableCell>
+							<TableCell>結果</TableCell>
+						</TableRow>
+					</TableHead>
+					<TableBody>
+						<For each={[...submissions()].reverse()}>
+							{(submission) => (
+								<TableRow>
+									<TableCell>{formatDuration(elapsedSeconds(submission.at) ?? 0)}</TableCell>
+									<TableCell>{problemTitle(submission.problemId)}</TableCell>
+									<TableCell class={styles.answerText}>{submission.answer}</TableCell>
+									<TableCell>
+										<Chip
+											size="small"
+											label={submission.status === 'correct' ? '正解' : '不正解'}
+											color={submission.status === 'correct' ? 'success' : 'error'}
+										/>
+									</TableCell>
+								</TableRow>
+							)}
+						</For>
+					</TableBody>
+				</Table>
+			</TableContainer>
+		</Stack>
+	);
+
+	createEffect(() => {
+		if (participation.isPlaying()) {
+			setHeaderText(`${score()?.rawScore ?? 0} 点`);
+		} else {
+			setHeaderText('');
+		}
+	});
+	onCleanup(() => setHeaderText(''));
+
+	return (
+		<div class={styles.root}>
+			<Show
+				when={isGamePublished(props.game, now())}
+				fallback={<Alert severity="info">この競技はまだ公開されていません。</Alert>}
+			>
+				<Show
+					when={problems().length > 0}
+					fallback={<Alert severity="info">競技開始まで少々お待ちください。</Alert>}
+				>
+					<ParticipationGate game={props.game} participation={participation}>
+						{summary()}
+						{problemList()}
+						{history()}
+					</ParticipationGate>
+					<Show when={readOnly() && participation.isStarted()}>
+						{summary()}
+						{problemList()}
+						{history()}
+					</Show>
+				</Show>
+			</Show>
+		</div>
+	);
+};
+
+const ProblemSolving = () => {
+	const [searchParams] = useSearchParams();
+	if (typeof searchParams.gameId !== 'string') {
+		throw new PageNotFoundError();
+	}
+
+	const gameId = searchParams.gameId;
+
+	const app = useFirebaseApp();
+	const db = getFirestore(app);
+	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
+	const gameData = useFirestore(gameRef);
+
+	setArenaTitle('解答提出');
+
+	createEffect(() => {
+		if (gameData.data === null || gameData.error) {
+			throw new PageNotFoundError();
+		}
+		if (gameData.data && gameData.data.rule.path !== 'gameRules/problem-solving') {
+			throw new PageNotFoundError();
+		}
+	});
+
+	return (
+		<Doc data={gameData}>
+			{(game) => <ProblemSolvingArena game={game} gameId={gameId}/>}
+		</Doc>
+	);
+};
+
+export default ProblemSolving;
