@@ -14,13 +14,15 @@ import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Athlon, Game, QuantumComputingConfiguration, QuantumComputingSubmission, UseFireStoreReturn} from '~/lib/schema';
 
+type GamePhase = 'loading' | 'waiting' | 'playing' | 'finished';
+
 interface ChallengeProps {
 	challengeId: string | undefined,
 	description: string,
 	judgeCode: string | null,
 	submissionTemplate: string,
 	athlon: DocumentReference<Athlon>,
-	phase: 'loading' | 'waiting' | 'playing' | 'finished',
+	phase: GamePhase,
 }
 
 const Challenge = (props: ChallengeProps) => {
@@ -197,7 +199,7 @@ const Challenge = (props: ChallengeProps) => {
 };
 
 interface MainTabProps {
-	phase: 'loading' | 'waiting' | 'playing' | 'finished',
+	phase: GamePhase,
 }
 
 const MainTab = (props: MainTabProps) => {

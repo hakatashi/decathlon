@@ -43,12 +43,13 @@ export const buildAnnouncement = (
 	const isWeekend = game.kind === 'weekend';
 	const week = getWeekOfGame(athlon, game);
 	const url = `${SITE_ORIGIN}/athlons/${athlon.id}/${game.slug ?? game.rule.id}`;
+	const dayType = isWeekend ? '週末競技' : '平日競技';
 	const header = phase === 'preview'
 		? `📣 *【予告】第${game.day}日 週末競技: ${rule.name}*(${formatDateTime(publishAt)} 開始)`
-		: `🏁 *第${game.day}日 ${isWeekend ? '週末競技' : '平日競技'}: ${rule.name}* を開始しました!`;
+		: `🏁 *第${game.day}日 ${dayType}: ${rule.name}* を開始しました!`;
 	const lines = [
 		header,
-		`• 種別: ${isWeekend ? '週末競技' : '平日競技'}(満点 ${game.maxPoint} 点)`,
+		`• 種別: ${dayType}(満点 ${game.maxPoint} 点)`,
 		`• 開始時刻: ${formatDateTime(publishAt)}`,
 		`• 制限時間: ${typeof game.duration === 'number' ? formatDuration(game.duration) : 'なし'}`,
 	];

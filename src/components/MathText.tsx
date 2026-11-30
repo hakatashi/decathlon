@@ -10,13 +10,11 @@ interface Katex {
 
 let katexPromise: Promise<Katex> | null = null;
 const loadKatex = () => {
-	if (katexPromise === null) {
-		katexPromise = import(/* @vite-ignore */ `https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/katex.mjs`).then((module: {default: Katex}) => module.default);
-	}
+	katexPromise ??= import(/* @vite-ignore */ `https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/katex.mjs`).then((module: {default: Katex}) => module.default);
 	return katexPromise;
 };
 
-const Math = (props: {expression: string, display: boolean}) => {
+const MathExpression = (props: {expression: string, display: boolean}) => {
 	let ref!: HTMLSpanElement;
 
 	createEffect(async () => {
@@ -36,7 +34,7 @@ const MathText = (props: {content: string}) => (
 		<Link rel="stylesheet" href={`https://cdn.jsdelivr.net/npm/katex@${KATEX_VERSION}/dist/katex.min.css`}/>
 		<For each={tokenizeMathText(props.content)}>
 			{(token) => (
-				token.type === 'text' ? token.value : <Math expression={token.value} display={token.type === 'display'}/>
+				token.type === 'text' ? token.value : <MathExpression expression={token.value} display={token.type === 'display'}/>
 			)}
 		</For>
 	</div>

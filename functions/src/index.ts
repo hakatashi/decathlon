@@ -218,7 +218,8 @@ const normalizeTypingJapaneseText = (input: string) => (
 		.replaceAll(/\s/g, '')
 );
 
-interface DiffToken {type: 'common' | 'deletion' | 'addition', token: string}
+type DiffTokenType = 'common' | 'deletion' | 'addition';
+interface DiffToken {type: DiffTokenType, token: string}
 
 const computeScoreV1 = (correct: string, input: string) => {
 	const trimmed = input.slice(0, correct.length);
@@ -431,7 +432,7 @@ export const submitPromptEngineeringVote = onCall(async (request) => {
 	const gameData = gameDoc.data();
 	assert(gameData);
 
-	assert(gameData.rule && gameData.rule.path === 'gameRules/prompt-engineering');
+	assert(gameData.rule?.path === 'gameRules/prompt-engineering');
 
 	const voteRef = db.doc(`games/${gameId}/votes/${uid}`) as DocumentReference<PromptEngineeringVote>;
 

@@ -93,7 +93,7 @@ const buildEsolangJobData = async ({
 }): Promise<DecathlonJobData | null> => {
 	const submission = snapshot.data() as EsolangSubmission;
 	const cellConfig = config.languages[submission.languageIndex];
-	if (!cellConfig || cellConfig.type !== 'language') {
+	if (cellConfig?.type !== 'language') {
 		await submissionRef.update({status: 'invalid', errorMessage: 'Invalid cell: not a language cell'});
 		return null;
 	}

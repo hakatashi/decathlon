@@ -15,7 +15,7 @@ import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Game, TypingJapaneseConfiguration, TypingJapaneseSubmission, UseFireStoreReturn} from '~/lib/schema';
 
-interface onGameFinishedDialogProps {
+interface OnGameFinishedDialogProps {
 	text: string,
 	gameId: string,
 }
@@ -27,7 +27,7 @@ const normalizeTypingJapaneseText = (input: string) => (
 		.replaceAll(/\s/g, '')
 );
 
-const OnGameFinishedDialog = (props: onGameFinishedDialogProps) => {
+const OnGameFinishedDialog = (props: OnGameFinishedDialogProps) => {
 	const app = useFirebaseApp();
 	const db = getFirestore(app);
 
@@ -200,7 +200,7 @@ const TypingJapanese = () => {
 	const intervalId = setInterval(() => {
 		setNow(Date.now());
 		const startTimeString = localStorage.getItem(`typing-japanese_${gameId}_startTime`);
-		const startTime = startTimeString ? parseFloat(startTimeString) : null;
+		const startTime = startTimeString ? Number.parseFloat(startTimeString) : null;
 		const now = Date.now();
 		const duration = config().duration;
 

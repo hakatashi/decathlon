@@ -27,7 +27,7 @@ export const buildSchedule = (durationsMs: number[], intervalMs: number, finishD
 		ends.push(cursor);
 		cursor += intervalMs;
 	}
-	const lastEnd = ends.length > 0 ? ends[ends.length - 1] : 0;
+	const lastEnd = ends.at(-1) ?? 0;
 	return {starts, ends, finishAt: lastEnd + finishDelayMs};
 };
 

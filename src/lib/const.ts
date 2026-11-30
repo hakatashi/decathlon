@@ -29,7 +29,8 @@ export const getAthlonName = (n: number | undefined): string | undefined => {
 	}
 	// 11-19: [compound_units][deca]athlon
 	if (t === 1) {
-		return `${elide(`${UNITS_COMPOUND[u]}deca`)}athlon`;
+		const compound = `${UNITS_COMPOUND[u]}deca`;
+		return `${elide(compound)}athlon`;
 	}
 	// 21-99: [units_prefix][tens_standalone]athlon (e.g. 25 => Pentacosathlon)
 	const unit = UNITS_PREFIX[u];
@@ -38,7 +39,8 @@ export const getAthlonName = (n: number | undefined): string | undefined => {
 	if (unit.endsWith('a') && tens.startsWith('i')) {
 		tens = tens.slice(1);
 	}
-	return `${elide(`${unit}${tens}`)}athlon`;
+	const combined = `${unit}${tens}`;
+	return `${elide(combined)}athlon`;
 };
 
 export const codegolfLanguageAllowList: [string, string][] = [
