@@ -1,12 +1,13 @@
 import {WebClient} from '@slack/web-api';
 import {FieldValue} from 'firebase-admin/firestore';
-import type {CollectionReference, DocumentReference, QueryDocumentSnapshot} from 'firebase-admin/firestore';
+import type {CollectionReference, DocumentReference, QueryDocumentSnapshot, QuerySnapshot} from 'firebase-admin/firestore';
 import {info as logInfo, error as logError} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {onSchedule} from 'firebase-functions/scheduler';
-import type {AdventAnnouncement, Athlon, Game, GameRule} from '~/lib/schema.js';
+import type {AdventAnnouncement, Athlon, AthlonWeek, Game, GameRule, Score} from '~/lib/schema.js';
 import {getWeekOfGame} from './lib/advent.js';
 import {db} from './firebase.js';
+import {updateAthlonRankings} from './scores.js';
 
 const SLACK_TOKEN = defineString('SLACK_TOKEN');
 const ADVENT_SLACK_CHANNEL = defineString('ADVENT_SLACK_CHANNEL');
@@ -139,6 +140,74 @@ export const announceAdventGames = onSchedule({
 				} catch (error) {
 					logError(`Failed to announce game ${gameDoc.id} (${phase})`, error);
 				}
+			}
+		}
+	}
+});
+
+/**
+ * Snapshots `games/{gameId}/scores/*` into `games/{gameId}/frozenScores/*`.
+ * Documents that already exist in `frozenScores` are never overwritten, so re-running after a partial failure
+ * does not pick up scores updated after the freeze time.
+ */
+export const copyScoresToFrozenScores = async (gameRef: DocumentReference<Game>) => {
+	const [scores, frozenScores] = await Promise.all([
+		gameRef.collection('scores').get() as Promise<QuerySnapshot<Score>>,
+		gameRef.collection('frozenScores').get(),
+	]);
+	const frozenIds = new Set(frozenScores.docs.map((doc) => doc.id));
+	const missing = scores.docs.filter((doc) => !frozenIds.has(doc.id));
+	for (let i = 0; i < missing.length; i += 400) {
+		const batch = db.batch();
+		for (const doc of missing.slice(i, i + 400)) {
+			batch.create(gameRef.collection('frozenScores').doc(doc.id), doc.data());
+		}
+		await batch.commit();
+	}
+	return missing.length;
+};
+
+const markWeekFrozen = (athlonRef: DocumentReference<Athlon>, weekIndex: number) => db.runTransaction(async (transaction) => {
+	const athlon = (await transaction.get(athlonRef)).data();
+	const weeks = athlon?.weeks;
+	if (!weeks) {
+		return;
+	}
+	transaction.update(athlonRef, {weeks: weeks.map((week: AthlonWeek) => (week.index === weekIndex ? {...week, frozen: true} : week))});
+});
+
+/**
+ * Freezes the weeks of advent-calendar athlons whose `freezeAt` has passed:
+ * snapshots the scores of the games of the week into `frozenScores`, recomputes the weekly and overall rankings
+ * from the snapshot, and finally sets `athlon.weeks[i].frozen = true`.
+ * Idempotent: every step can be re-run, and `frozen` is set last so that a failed run is retried by the next one.
+ */
+export const freezeAdventWeeks = onSchedule({
+	schedule: 'every 1 minutes',
+	timeZone: 'Asia/Tokyo',
+	retryCount: 0,
+}, async () => {
+	const now = Date.now();
+	const athlons = await (db.collection('athlons') as CollectionReference<Athlon>).where('type', '==', 'advent-calendar').get();
+	for (const athlonDoc of athlons.docs) {
+		const athlon = athlonDoc.data();
+		const dueWeeks = (athlon.weeks ?? []).filter((week) => week.frozen !== true && week.freezeAt.toMillis() <= now);
+		for (const week of dueWeeks) {
+			try {
+				const games = await (db.collection('games') as CollectionReference<Game>)
+					.where('athlon', '==', athlonDoc.ref)
+					.where('week', '==', week.index)
+					.get();
+				for (const gameDoc of games.docs) {
+					const copied = await copyScoresToFrozenScores(gameDoc.ref);
+					logInfo(`Copied ${copied} scores of game ${gameDoc.id} to frozenScores`);
+				}
+				// The overall and weekly rankings are recomputed from the snapshot before the week is marked as frozen.
+				await updateAthlonRankings(athlonDoc.ref, {weeks: [week.index], extraFrozenWeeks: [week.index]});
+				await markWeekFrozen(athlonDoc.ref, week.index);
+				logInfo(`Froze week ${week.index} of athlon ${athlonDoc.id}`);
+			} catch (error) {
+				logError(`Failed to freeze week ${week.index} of athlon ${athlonDoc.id}`, error);
 			}
 		}
 	}

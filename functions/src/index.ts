@@ -1,7 +1,7 @@
 import assert from 'node:assert';
 import {WebClient} from '@slack/web-api';
 import {FieldValue} from 'firebase-admin/firestore';
-import type {DocumentReference, CollectionReference, CollectionGroup} from 'firebase-admin/firestore';
+import type {DocumentReference, CollectionReference} from 'firebase-admin/firestore';
 import {onDocumentWritten} from 'firebase-functions/firestore';
 import {onCall} from 'firebase-functions/https';
 import {HttpsError, beforeUserCreated, beforeUserSignedIn, onUserCreated as onAuthUserCreated} from 'firebase-functions/identity';
@@ -9,9 +9,10 @@ import type {AuthUserRecord} from 'firebase-functions/identity';
 import {info as logInfo, error as logError} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Diff} from 'mdiff';
-import type {Athlon, Game, PromptEngineeringVote, ReferenceRecord, Score, TypingJapaneseSubmission, SlackUserInfo, AthlonRanking} from '~/lib/schema.js';
+import type {Athlon, Game, PromptEngineeringVote, ReferenceRecord, Score, TypingJapaneseSubmission, SlackUserInfo} from '~/lib/schema.js';
 import {db} from './firebase.js';
-import {calculateRanking, calculateReferenceRecordRankings, updatePromptEngineeringScores} from './scores.js';
+import {getWeekOfGame} from './lib/advent.js';
+import {updateAthlonRankings, updatePromptEngineeringScores} from './scores.js';
 
 export * from './advent.js';
 export * from './submissions.js';
@@ -121,65 +122,31 @@ export const onRankingWritten = onDocumentWritten(
 export const onScoreChanged = onDocumentWritten(
 	'games/{gameId}/scores/{userId}',
 	async (event) => {
-		const changedGameId = event.params.gameId;
+		const gameSnap = await (db.collection('games') as CollectionReference<Game>).doc(event.params.gameId).get();
+		const game = gameSnap.data();
+		if (!game) {
+			return;
+		}
+		const athlonRef = db.doc(game.athlon.path) as DocumentReference<Athlon>;
+		const athlon = (await athlonRef.get()).data();
+		if (!athlon) {
+			return;
+		}
+		const now = Date.now();
+		if (athlon.endAt.toMillis() < now) {
+			logInfo('Athlon is ended, skipping ranking update', {athlonId: athlonRef.id, endAt: athlon.endAt.toDate()});
+			return;
+		}
 
-		const gamesRef = db.collection('games') as CollectionReference<Game>;
+		const week = getWeekOfGame(athlon, game);
+		if (week && (week.frozen === true || week.freezeAt.toMillis() <= now)) {
+			// Scores written after the freeze count neither for the weekly nor for the overall ranking.
+			// A week that has passed its freezeAt but is not yet marked frozen is being snapshotted by `freezeAdventWeeks`, which recomputes the rankings.
+			logInfo('Week is frozen, skipping ranking update', {athlonId: athlonRef.id, week: week.index});
+			return;
+		}
 
-		await db.runTransaction(async (transaction) => {
-			const gameDoc = await transaction.get(gamesRef.doc(changedGameId));
-			const athlon = gameDoc.get('athlon') as DocumentReference<Athlon>;
-			const athlonData = (await athlon.get()).data();
-			if (athlonData && athlonData.endAt.toDate() < new Date()) {
-				logInfo('Athlon is ended, skipping ranking update', {
-					athlonId: athlon.id,
-					endAt: athlonData.endAt.toDate(),
-				});
-				return;
-			}
-			const gameDocs = await transaction.get(
-				(db.collection('games') as CollectionReference<Game>)
-					.where('athlon', '==', athlon)
-					.orderBy('order', 'asc'),
-			);
-			const scoreDocs = await transaction.get(
-				(db.collectionGroup('scores') as CollectionGroup<Score>)
-					.where('athlon', '==', athlon),
-			);
-
-			const ranking = calculateRanking(gameDocs, scoreDocs);
-
-			const referenceRecordsRef = athlon.collection('referenceRecords') as CollectionReference<ReferenceRecord>;
-			const referenceRecordsDocs = await transaction.get(referenceRecordsRef);
-			const referenceRecords = referenceRecordsDocs.docs.map((d) => ({id: d.id, data: d.data()}));
-			const refRankings = calculateReferenceRecordRankings(referenceRecords, gameDocs, scoreDocs, ranking);
-
-			const athlonRankings = athlon.collection('rankings') as CollectionReference<AthlonRanking>;
-			const existingRankings = await transaction.get(athlonRankings);
-
-			const newUserIds = new Set(ranking.map((entry) => entry.userId));
-			const newRefIds = new Set(refRankings.map((r) => `ref_${r.referenceRecordId}`));
-			for (const existingEntry of existingRankings.docs) {
-				const docId = existingEntry.id;
-				if (docId.startsWith('ref_')) {
-					if (!newRefIds.has(docId)) {
-						transaction.delete(existingEntry.ref);
-					}
-				} else if (!newUserIds.has(docId)) {
-					transaction.delete(existingEntry.ref);
-				}
-			}
-
-			for (const rankingEntry of ranking) {
-				const {userId} = rankingEntry;
-				const rankingEntryRef = athlonRankings.doc(userId);
-				transaction.set(rankingEntryRef, {...rankingEntry, athlonId: athlon.id});
-			}
-
-			for (const refRanking of refRankings) {
-				const refRankingRef = athlonRankings.doc(`ref_${refRanking.referenceRecordId}`);
-				transaction.set(refRankingRef, refRanking);
-			}
-		});
+		await updateAthlonRankings(athlonRef, {weeks: week ? [week.index] : []});
 	},
 );
 
@@ -187,39 +154,18 @@ export const onReferenceRecordWritten = onDocumentWritten(
 	'athlons/{athlonId}/referenceRecords/{recordId}',
 	async (event) => {
 		const {athlonId, recordId} = event.params;
-		const athlonRankings = db.collection('athlons').doc(athlonId).collection('rankings') as CollectionReference<AthlonRanking>;
-		const refRankingRef = athlonRankings.doc(`ref_${recordId}`);
+		const athlonRef = db.collection('athlons').doc(athlonId) as DocumentReference<Athlon>;
+		const athlon = (await athlonRef.get()).data();
+		const weeks = (athlon?.weeks ?? []).map(({index}) => index);
 
 		const afterData = event.data?.after?.data() as ReferenceRecord | undefined;
 		if (!afterData) {
-			await refRankingRef.delete();
+			const refDocIds = [athlonRef.collection('rankings').doc(`ref_${recordId}`), ...weeks.map((week) => athlonRef.collection('weeklyRankings').doc(String(week)).collection('rankings').doc(`ref_${recordId}`))];
+			await Promise.all(refDocIds.map((ref) => ref.delete()));
 			return;
 		}
 
-		const athlonRef = db.collection('athlons').doc(athlonId) as DocumentReference<Athlon>;
-		await db.runTransaction(async (transaction) => {
-			const gameDocs = await transaction.get(
-				(db.collection('games') as CollectionReference<Game>)
-					.where('athlon', '==', athlonRef)
-					.orderBy('order', 'asc'),
-			);
-			const scoreDocs = await transaction.get(
-				(db.collectionGroup('scores') as CollectionGroup<Score>)
-					.where('athlon', '==', athlonRef),
-			);
-
-			const userRanking = calculateRanking(gameDocs, scoreDocs);
-			const refRankings = calculateReferenceRecordRankings(
-				[{id: recordId, data: afterData}],
-				gameDocs,
-				scoreDocs,
-				userRanking,
-			);
-
-			if (refRankings.length > 0) {
-				transaction.set(refRankingRef, refRankings[0]);
-			}
-		});
+		await updateAthlonRankings(athlonRef, {weeks, referenceRecordId: recordId});
 	},
 );
 

@@ -64,6 +64,9 @@ jobs:
       - name: Check compilation errors on TypeScript files
         run: npx tsc --noEmit
 
+      - name: Unit tests
+        run: npx playwright test -c playwright.unit.config.ts
+
       - name: Build
         run: npm run build
 

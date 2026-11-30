@@ -17,6 +17,9 @@ export interface RankingEntry {
 	userId: string,
 	referenceRecordId?: string,
 	athlonId: string,
+
+	/** Set only for entries in `athlons/{athlonId}/weeklyRankings/{week}/rankings`. */
+	week?: number,
 	point: number,
 	rank: number,
 	games: {
@@ -61,6 +64,9 @@ export interface AthlonWeek {
 	label: string,
 	startAt: Timestamp,
 	freezeAt: Timestamp,
+
+	/** Set to true by the `freezeAdventWeeks` scheduled function once the scores of the week have been snapshotted into `frozenScores`. */
+	frozen?: boolean,
 }
 
 export interface GameParticipation extends DocumentData {
@@ -131,6 +137,7 @@ export interface Game extends DocumentData {
 
 /** `athlons/{athlonId}/announcements/{gameId}`: Slack announcement state written by the `announceAdventGames` scheduled function. */
 export interface AdventAnnouncement extends DocumentData {
+
 	/** Set once the start announcement has been posted to Slack. */
 	announcedAt?: Timestamp,
 

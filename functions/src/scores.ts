@@ -1,185 +1,113 @@
-/* eslint-disable @typescript-eslint/no-non-null-assertion */
-/* eslint-disable @typescript-eslint/no-non-null-asserted-optional-chain */
-
-import type {CollectionReference, DocumentReference, DocumentSnapshot, QuerySnapshot} from 'firebase-admin/firestore';
-import {prop, sortBy, sum} from 'remeda';
-import type {Game, PromptEngineeringResult, PromptEngineeringSubmission, PromptEngineeringVote, ReferenceRecord, Score} from '~/lib/schema.js';
+import type {CollectionGroup, CollectionReference, DocumentReference, DocumentSnapshot, Transaction} from 'firebase-admin/firestore';
+import type {Athlon, AthlonRanking, Game, PromptEngineeringResult, PromptEngineeringSubmission, PromptEngineeringVote, ReferenceRecord, Score} from '~/lib/schema.js';
 import {db} from './firebase.js';
-import {RankedScore, calculateGameRanking, calculateReferenceScore} from './lib/scores.js';
+import {GameEntry, ScoreEntry, calculateRanking, calculateReferenceRecordRankings, getFrozenWeeks, getGamesOfWeek, selectScores} from './ranking.js';
 
-export const calculateRanking = (gameDocs: QuerySnapshot<Game>, scoreDocs: QuerySnapshot<Score>) => {
-	const usersSet = new Set<string>();
-	const scoresMap = new Map<string, Score[]>();
-	for (const score of scoreDocs.docs) {
-		const gameId = score.ref.parent.parent?.id!;
-		if (!scoresMap.has(gameId)) {
-			scoresMap.set(gameId, []);
+const toScoreEntries = (docs: {ref: {parent: {parent: {id: string} | null}}, data: () => Score}[]): ScoreEntry[] => docs.flatMap((doc) => {
+	const gameId = doc.ref.parent.parent?.id;
+	return gameId === undefined ? [] : [{gameId, data: doc.data()}];
+});
+
+interface UpdateRankingsOptions {
+
+	/** Weeks whose weekly rankings are rewritten. The overall ranking is always rewritten. */
+	weeks: number[],
+
+	/** Treat these weeks as frozen even if `athlon.weeks[i].frozen` is not set yet (used by the freezing job). */
+	extraFrozenWeeks?: number[],
+
+	/** Only rewrite the entry of this reference record (overall and every weekly ranking), leaving the other entries alone. */
+	referenceRecordId?: string,
+}
+
+const syncRankingCollection = (
+	transaction: Transaction,
+	collection: CollectionReference<AthlonRanking>,
+	existing: {id: string, ref: DocumentReference}[],
+	entries: {docId: string, data: AthlonRanking}[],
+) => {
+	const newIds = new Set(entries.map(({docId}) => docId));
+	for (const {id, ref} of existing) {
+		if (!newIds.has(id)) {
+			transaction.delete(ref);
 		}
-		scoresMap.get(gameId)!.push(score.data());
 	}
-
-	const gamesMap = new Map<string, Game>();
-	for (const game of gameDocs.docs) {
-		gamesMap.set(game.id, game.data());
+	for (const {docId, data} of entries) {
+		transaction.set(collection.doc(docId), data);
 	}
-
-	const gameScores: [string, RankedScore[]][] = [];
-
-	for (const game of gameDocs.docs) {
-		const gameId = game.id;
-		const scores = scoresMap.get(gameId) ?? [];
-		const rankedScores = calculateGameRanking(game.data(), scores);
-		for (const rankedScore of rankedScores) {
-			usersSet.add(rankedScore.user);
-		}
-		gameScores.push([gameId, rankedScores]);
-	}
-
-	interface UserScoreEntry {
-		userId: string,
-		point: number,
-		games: {
-			gameId: string,
-			hasScore: boolean,
-			isAuthor: boolean,
-			point: number,
-			rawScore: number,
-			tiebreakScore: number,
-			rank: number | null,
-		}[],
-	}
-
-	const userScoreEntries = Array.from(usersSet).map((userId) => {
-		const games = gameScores.map(([gameId, scores]) => {
-			const score = scores.find((s) => s.user === userId);
-			if (!score) {
-				return {
-					gameId,
-					hasScore: false,
-					isAuthor: false,
-					point: 0,
-					rawScore: 0,
-					tiebreakScore: 0,
-					rank: null,
-				};
-			}
-			return {
-				gameId,
-				hasScore: true,
-				isAuthor: score.isAuthor,
-				point: score.point,
-				rawScore: score.rawScore,
-				tiebreakScore: score.tiebreakScore,
-				rank: score.rank,
-			};
-		});
-
-		const pointSum = sum(games.map(({gameId, point}) => {
-			const game = gamesMap.get(gameId);
-			return point * (game?.weight ?? 1);
-		}));
-
-		return {
-			userId,
-			point: pointSum,
-			games,
-		} as UserScoreEntry;
-	});
-
-	interface SortedUserScoreEntry extends UserScoreEntry {
-		rank: number,
-	}
-
-	let previousPoint: number | null = null;
-	let previousRank = 0;
-	const ranking = sortBy(userScoreEntries, prop('point')).reverse().map((userScoreEntry, index) => {
-		let rank = index;
-		if (userScoreEntry.point === previousPoint) {
-			rank = previousRank;
-		} else {
-			previousRank = index;
-		}
-
-		previousPoint = userScoreEntry.point;
-
-		return {
-			...userScoreEntry,
-			rank,
-		} as SortedUserScoreEntry;
-	});
-
-	return ranking;
 };
 
-export const calculateReferenceRecordRankings = (
-	referenceRecords: {id: string, data: ReferenceRecord}[],
-	gameDocs: QuerySnapshot<Game>,
-	scoreDocs: QuerySnapshot<Score>,
-	userRanking: ReturnType<typeof calculateRanking>,
-) => {
-	const scoresMap = new Map<string, Score[]>();
-	for (const score of scoreDocs.docs) {
-		const gameId = score.ref.parent.parent?.id!;
-		if (!scoresMap.has(gameId)) {
-			scoresMap.set(gameId, []);
+/**
+ * Recomputes and writes the overall ranking and the weekly rankings of the athlon.
+ * Games of frozen weeks are scored from `games/{gameId}/frozenScores`, the others from `games/{gameId}/scores`.
+ */
+export const updateAthlonRankings = async (athlonRef: DocumentReference<Athlon>, options: UpdateRankingsOptions) => {
+	await db.runTransaction(async (transaction) => {
+		const athlon = (await transaction.get(athlonRef)).data();
+		if (!athlon) {
+			return;
 		}
-		scoresMap.get(gameId)!.push(score.data());
-	}
-
-	const gamesMap = new Map<string, Game>();
-	for (const game of gameDocs.docs) {
-		gamesMap.set(game.id, game.data());
-	}
-
-	const gameRealScores = new Map<string, RankedScore[]>();
-	const gameRealMaxRawScore = new Map<string, number>();
-	for (const gameDoc of gameDocs.docs) {
-		const scores = scoresMap.get(gameDoc.id) ?? [];
-		const ranked = calculateGameRanking(gameDoc.data(), scores);
-		const realScores = ranked.filter((s) => !s.isAuthor);
-		gameRealScores.set(gameDoc.id, realScores);
-		gameRealMaxRawScore.set(
-			gameDoc.id,
-			realScores.length > 0 ? Math.max(...realScores.map((s) => s.rawScore)) : 0,
+		const gameDocs = await transaction.get(
+			(db.collection('games') as CollectionReference<Game>)
+				.where('athlon', '==', athlonRef)
+				.orderBy('order', 'asc'),
 		);
-	}
+		const games: GameEntry[] = gameDocs.docs.map((doc) => ({id: doc.id, data: doc.data()}));
+		const frozenWeeks = getFrozenWeeks(athlon, options.extraFrozenWeeks);
 
-	return referenceRecords.map(({id: recordId, data: record}) => {
-		const games = gameDocs.docs.map((gameDoc) => {
-			const gameId = gameDoc.id;
-			const game = gameDoc.data();
-			const refScore = record.scores[gameId];
-
-			if (!refScore) {
-				return {gameId, hasScore: false, isAuthor: false, point: 0, rawScore: 0, tiebreakScore: 0, rank: null};
+		const liveScoreDocs = await transaction.get(
+			(db.collectionGroup('scores') as CollectionGroup<Score>).where('athlon', '==', athlonRef),
+		);
+		const frozenScoreEntries: ScoreEntry[] = [];
+		for (const gameDoc of gameDocs.docs) {
+			const week = gameDoc.data().week;
+			if (week !== undefined && frozenWeeks.has(week)) {
+				const frozenDocs = await transaction.get(gameDoc.ref.collection('frozenScores') as CollectionReference<Score>);
+				frozenScoreEntries.push(...toScoreEntries(frozenDocs.docs));
 			}
+		}
+		const scores = selectScores(games, frozenWeeks, toScoreEntries(liveScoreDocs.docs), frozenScoreEntries);
 
-			const realScores = gameRealScores.get(gameId) ?? [];
-			const realMaxRawScore = gameRealMaxRawScore.get(gameId) ?? 0;
+		const referenceRecordsDocs = await transaction.get(athlonRef.collection('referenceRecords') as CollectionReference<ReferenceRecord>);
+		const referenceRecords = referenceRecordsDocs.docs
+			.map((d) => ({id: d.id, data: d.data()}))
+			.filter(({id}) => options.referenceRecordId === undefined || id === options.referenceRecordId);
 
-			const rank = realScores.filter((s) => {
-				if (s.rawScore > refScore.rawScore) {
-					return true;
+		interface Target {
+			collection: CollectionReference<AthlonRanking>,
+			games: GameEntry[],
+			week?: number,
+		}
+		const targets: Target[] = [{collection: athlonRef.collection('rankings') as CollectionReference<AthlonRanking>, games}];
+		for (const week of options.weeks) {
+			targets.push({
+				collection: athlonRef.collection('weeklyRankings').doc(String(week)).collection('rankings') as CollectionReference<AthlonRanking>,
+				games: getGamesOfWeek(games, week),
+				week,
+			});
+		}
+
+		const existingByTarget = options.referenceRecordId === undefined
+			? await Promise.all(targets.map((target) => transaction.get(target.collection)))
+			: [];
+
+		for (const [index, target] of targets.entries()) {
+			const userRanking = calculateRanking(target.games, scores);
+			const refRankings = calculateReferenceRecordRankings(referenceRecords, target.games, scores, userRanking);
+			const weekField = target.week === undefined ? {} : {week: target.week};
+
+			const entries = [
+				...userRanking.map((entry) => ({docId: entry.userId, data: {...entry, ...weekField, athlonId: athlonRef.id} as AthlonRanking})),
+				...refRankings.map((entry) => ({docId: `ref_${entry.referenceRecordId}`, data: {...entry, ...weekField} as AthlonRanking})),
+			];
+			if (options.referenceRecordId === undefined) {
+				syncRankingCollection(transaction, target.collection, existingByTarget[index]?.docs ?? [], entries);
+			} else {
+				for (const {docId, data} of entries.filter(({docId: id}) => id.startsWith('ref_'))) {
+					transaction.set(target.collection.doc(docId), data);
 				}
-				if (s.rawScore === refScore.rawScore) {
-					return game.tiebreakOrder === 'asc'
-						? s.tiebreakScore < refScore.tiebreakScore
-						: s.tiebreakScore > refScore.tiebreakScore;
-				}
-				return false;
-			}).length;
-
-			const point = calculateReferenceScore(
-				refScore.rawScore, rank, game.maxPoint, game.scoreConfiguration, realMaxRawScore,
-			);
-
-			return {gameId, hasScore: true, isAuthor: false, point, rawScore: refScore.rawScore, tiebreakScore: refScore.tiebreakScore, rank};
-		});
-
-		const pointSum = sum(games.map(({gameId, point}) => point * (gamesMap.get(gameId)?.weight ?? 1)));
-		const rank = userRanking.filter((u) => u.point > pointSum).length;
-
-		return {userId: '', referenceRecordId: recordId, athlonId: record.athlonId, point: pointSum, rank, games};
+			}
+		}
 	});
 };
 
