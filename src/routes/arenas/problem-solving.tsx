@@ -6,14 +6,15 @@ import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
 import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './problem-solving.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getParticipationDeadline, isGamePublished} from '~/../lib/advent';
 import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, validateAnswer} from '~/../lib/problemSolving';
 import type {ProblemResult} from '~/../lib/problemSolving';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
+import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import type {Game, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
+import type {Game, GameParticipation, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 
 const formatDuration = (totalSeconds: number) => {
@@ -158,6 +159,110 @@ const ProblemCard = (props: ProblemCardProps) => {
 				<Typography variant="body2">誤答 {props.wrongCount} 回</Typography>
 			</Show>
 		</section>
+	);
+};
+
+const Scoreboard = (props: {game: Game, gameId: string}) => {
+	const app = useFirebaseApp();
+	const db = getFirestore(app);
+	const config = createMemo(() => props.game.configuration as ProblemSolvingConfiguration);
+
+	const submissionsData = useFirestore(collection(db, 'games', props.gameId, 'submissions') as CollectionReference<ProblemSolvingSubmission>);
+	const hintsData = useFirestore(collection(db, 'games', props.gameId, 'hintOpenings') as CollectionReference<ProblemSolvingHintOpening>);
+	const participationsData = useFirestore(collection(db, 'games', props.gameId, 'participations') as CollectionReference<WithId<GameParticipation>>);
+
+	const standings = createMemo(() => {
+		const participations = participationsData.data ?? [];
+		const submissions = submissionsData.data ?? [];
+		const hints = hintsData.data ?? [];
+		const wrongPenalty = config().wrongPenaltySeconds ?? 0;
+
+		const rows = participations.flatMap((participation) => {
+			if (!participation.startedAt) {
+				return [];
+			}
+			const startedAt = participation.startedAt.toMillis();
+			const score = calculateProblemSolvingScore(config(), {
+				startedAt,
+				deadline: getParticipationDeadline(props.game, participation),
+				submissions: submissions
+					.filter((submission) => submission.userId === participation.id && submission.createdAt)
+					.map((submission) => ({problemId: submission.problemId, status: submission.status, at: submission.createdAt.toMillis()})),
+				hintOpenings: hints
+					.filter((opening) => opening.userId === participation.id && opening.openedAt)
+					.map((opening) => ({problemId: opening.problemId, hintId: opening.hintId, at: opening.openedAt.toMillis()})),
+			});
+			return [{userId: participation.id, startedAt, score}];
+		});
+
+		rows.sort((a, b) => b.score.rawScore - a.score.rawScore || a.score.tiebreakScore - b.score.tiebreakScore);
+		let previousRank = 0;
+		return rows.map((row, index) => {
+			const previous = rows[index - 1];
+			const isTie = previous && previous.score.rawScore === row.score.rawScore && previous.score.tiebreakScore === row.score.tiebreakScore;
+			const rank = isTie ? previousRank : index;
+			previousRank = rank;
+			return {...row, rank: rank + 1, wrongPenalty};
+		});
+	});
+
+	return (
+		<Stack spacing={2}>
+			<Typography variant="h5" component="h2">スコアボード</Typography>
+			<TableContainer component={Paper}>
+				<Table size="small">
+					<TableHead>
+						<TableRow>
+							<TableCell>#</TableCell>
+							<TableCell>ユーザー</TableCell>
+							<TableCell align="right">得点</TableCell>
+							<For each={config().problems ?? []}>
+								{(problem) => <TableCell align="center">{problem.title} ({problem.score})</TableCell>}
+							</For>
+						</TableRow>
+					</TableHead>
+					<TableBody>
+						<For each={standings()}>
+							{(row) => (
+								<TableRow>
+									<TableCell>{row.rank}</TableCell>
+									<TableCell><Username userId={row.userId}/></TableCell>
+									<TableCell align="right">
+										<strong>{row.score.rawScore}</strong>
+										<Show when={row.score.results.size > 0}>
+											<br/>
+											{formatDuration(row.score.tiebreakScore)}
+										</Show>
+									</TableCell>
+									<For each={config().problems ?? []}>
+										{(problem) => {
+											const result = () => row.score.results.get(problem.id);
+											return (
+												<TableCell align="center">
+													<Show when={result()}>
+														{(current) => (
+															<>
+																{formatDuration(Math.max(0, Math.round((current().solvedAt - row.startedAt) / 1000)))}
+																<Show when={current().wrongCount > 0 || current().hintPenaltySeconds > 0}>
+																	<br/>
+																	<Typography variant="caption" color="error">
+																		(+{current().wrongCount * row.wrongPenalty + current().hintPenaltySeconds}秒)
+																	</Typography>
+																</Show>
+															</>
+														)}
+													</Show>
+												</TableCell>
+											);
+										}}
+									</For>
+								</TableRow>
+							)}
+						</For>
+					</TableBody>
+				</Table>
+			</TableContainer>
+		</Stack>
 	);
 };
 
@@ -418,6 +523,9 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 						{summary()}
 						{problemList()}
 						{history()}
+					</Show>
+					<Show when={isGameEnded()}>
+						<Scoreboard game={props.game} gameId={gameId}/>
 					</Show>
 				</Show>
 			</Show>
