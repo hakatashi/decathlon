@@ -2,6 +2,7 @@ import {A, useParams} from '@solidjs/router';
 import {EmojiEvents} from '@suid/icons-material';
 import {Typography, Container, List, ListItem, ListItemAvatar, Avatar, ListItemText, Button, Box} from '@suid/material';
 import {collection, CollectionReference, doc, getFirestore, orderBy, query, where} from 'firebase/firestore';
+import {floor} from 'remeda';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {For, JSX, Show} from 'solid-js';
 import styles from './index.module.css';
@@ -107,7 +108,7 @@ const Home = () => {
 														</ListItemAvatar>
 														<Doc data={ruleData}>
 															{(rule) => (
-																<ListItemText primary={rule.name} secondary={`${game.maxPoint * (game.weight ?? 1)}点`}/>
+																<ListItemText primary={rule.name} secondary={`${Number(floor(game.maxPoint * (game.weight ?? 1), 2).toFixed(2))}点`}/>
 															)}
 														</Doc>
 													</ListItem>

@@ -3,6 +3,7 @@ import {ExpandMore} from '@suid/icons-material';
 import {Button, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
 import {collection, CollectionReference, DocumentReference, getFirestore, query, where} from 'firebase/firestore';
+import {floor} from 'remeda';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, JSX, onCleanup, onMount, Show} from 'solid-js';
 import styles from './AdventCalendar.module.css';
@@ -15,6 +16,9 @@ const WEEKDAY_LABELS = ['月', '火', '水', '木', '金', '土', '日'];
 
 /** Returns the JST calendar date (as a UTC-based Date) for the given epoch milliseconds. */
 const toJstDate = (millis: number) => new Date(millis + JST_OFFSET);
+
+/** Truncates to 2 decimal places (matching the leaderboard) and drops trailing zeros. */
+const formatPoint = (point: number) => `${Number(floor(point, 2).toFixed(2))}`;
 
 const pad = (n: number) => n.toString().padStart(2, '0');
 
@@ -95,7 +99,7 @@ const AdventCalendar = (props: Props) => {
 			date,
 			weekdayIndex,
 			weekend: game.kind ? game.kind === 'weekend' : weekdayIndex >= 5,
-			points: game.maxPoint * (game.weight ?? 1),
+			points: Number(floor(game.maxPoint * (game.weight ?? 1), 2).toFixed(2)),
 		};
 	}));
 
@@ -189,7 +193,7 @@ const AdventCalendar = (props: Props) => {
 					when={point() !== null}
 					fallback={<div class={styles.rowAction}>参加する</div>}
 				>
-					<div class={styles.rowDone}>{point()}<span class={styles.cellSub}> /{cell.points}</span></div>
+					<div class={styles.rowDone}>{formatPoint(point() ?? 0)}<span class={styles.cellSub}> /{cell.points}</span></div>
 				</Show>
 			</Show>
 		);
@@ -271,7 +275,7 @@ const AdventCalendar = (props: Props) => {
 																fallback={<div class={styles.cellButton}>参加する</div>}
 															>
 																<div class={styles.cellDone}>
-																	参加済 <span>{getMyPoint(c.game.id)} / {c.points}</span>
+																	参加済 <span>{formatPoint(getMyPoint(c.game.id) ?? 0)} / {c.points}</span>
 																</div>
 															</Show>
 														</Show>
