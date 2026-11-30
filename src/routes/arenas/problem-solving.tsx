@@ -178,13 +178,16 @@ const Scoreboard = (props: {game: Game, gameId: string}) => {
 		const wrongPenalty = config().wrongPenaltySeconds ?? 0;
 
 		const rows = participations.flatMap((participation) => {
-			if (!participation.startedAt) {
+			// 競技中の参加者は載せない (制限時間が過ぎたか、終了を記録した参加者だけ)
+			const deadline = participation.startedAt ? getParticipationDeadline(props.game, participation) : null;
+			const isDone = participation.status === 'finished' || (deadline !== null && deadline <= Date.now());
+			if (!participation.startedAt || !isDone) {
 				return [];
 			}
 			const startedAt = participation.startedAt.toMillis();
 			const score = calculateProblemSolvingScore(config(), {
 				startedAt,
-				deadline: getParticipationDeadline(props.game, participation),
+				deadline,
 				submissions: submissions
 					.filter((submission) => submission.userId === participation.id && submission.createdAt)
 					.map((submission) => ({problemId: submission.problemId, status: submission.status, at: submission.createdAt.toMillis()})),
@@ -524,7 +527,7 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 						{problemList()}
 						{history()}
 					</Show>
-					<Show when={isGameEnded()}>
+					<Show when={readOnly()}>
 						<Scoreboard game={props.game} gameId={gameId}/>
 					</Show>
 				</Show>

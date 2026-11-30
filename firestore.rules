@@ -254,6 +254,13 @@ service cloud.firestore {
         return gameData().rule == /databases/$(database)/documents/gameRules/problem-solving;
       }
 
+      // problem-solving: once a participant has finished their own run, they can see the others' submissions (for the scoreboard)
+      function hasFinishedProblemSolving() {
+        return request.auth != null
+          && isProblemSolvingGame()
+          && get(/databases/$(database)/documents/games/$(gameId)/participations/$(request.auth.uid)).data.status == 'finished';
+      }
+
       // The answer is judged by the client (the correct answers are in the game configuration, participants are trusted)
       function isValidProblemSolvingSubmission(submission, game) {
         return submission.keys().hasOnly(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
@@ -305,6 +312,7 @@ service cloud.firestore {
             )
           ) ||
           isGameEnded() ||
+          hasFinishedProblemSolving() ||
           hasSubmittedCnnReversing() ||
           // bitflip-procon: submission statuses are public (the binaries are stored in submissionCodes)
           (request.auth != null && isBitflipProconGame())
@@ -387,6 +395,7 @@ service cloud.firestore {
         allow read: if request.auth != null && (
           resource.data.userId == request.auth.uid ||
           isGameEnded() ||
+          hasFinishedProblemSolving() ||
           isAdmin()
         );
         allow create: if request.auth != null
