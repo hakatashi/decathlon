@@ -470,6 +470,9 @@ export interface ProblemSolvingProblem {
 	/** 提出前の有効回答チェック。有効でない回答は提出できず、誤答にもならない。省略時はチェックしない */
 	validator?: ProblemSolvingValidator,
 	hints?: ProblemSolvingHint[],
+
+	/** 簡単な解説 (Markdown。長くても数行。例: 正解の単語の自然な表記)。正解するか競技が終わるまで表示されない */
+	explanation?: string,
 }
 
 export interface ProblemSolvingConfiguration {

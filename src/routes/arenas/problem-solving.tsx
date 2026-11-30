@@ -131,6 +131,14 @@ const ProblemCard = (props: ProblemCardProps) => {
 			<Show when={props.readOnly}>
 				<Typography variant="body2">正解: {props.problem.answers.join(' / ')}</Typography>
 			</Show>
+			<Show when={(props.readOnly || isSolved()) ? props.problem.explanation : null}>
+				{(explanation) => (
+					<div>
+						<Typography variant="subtitle2">解説</Typography>
+						<MarkdownWithMath content={explanation()}/>
+					</div>
+				)}
+			</Show>
 			<Show when={!props.readOnly && !isSolved()}>
 				<form class={styles.answerForm} onSubmit={handleSubmit}>
 					<TextField
