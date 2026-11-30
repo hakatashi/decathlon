@@ -1,6 +1,6 @@
 import {WebClient} from '@slack/web-api';
 import {FieldValue} from 'firebase-admin/firestore';
-import type {CollectionReference, DocumentReference, QueryDocumentSnapshot, Timestamp} from 'firebase-admin/firestore';
+import type {CollectionReference, DocumentReference, QueryDocumentSnapshot} from 'firebase-admin/firestore';
 import {info as logInfo, error as logError} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {onSchedule} from 'firebase-functions/scheduler';
@@ -65,18 +65,10 @@ export const buildAnnouncement = (
 
 type AnnouncementField = 'announcedAt' | 'previewAnnouncedAt';
 
-/**
- * Announcement state is kept in `athlons/{athlonId}/announcements/{gameId}` rather than on the game document,
- * because game documents are managed by Terraform and any app-side fields get wiped on `terraform apply`.
- * `legacy` is the value of the deprecated field on the game document; if present it is migrated.
- */
-const claim = (ref: DocumentReference<AdventAnnouncement>, field: AnnouncementField, legacy?: Timestamp) => db.runTransaction(async (tx) => {
+/** Announcement state is kept in `athlons/{athlonId}/announcements/{gameId}` because game documents are managed by Terraform. */
+const claim = (ref: DocumentReference<AdventAnnouncement>, field: AnnouncementField) => db.runTransaction(async (tx) => {
 	const snap = await tx.get(ref);
 	if (snap.get(field)) {
-		return false;
-	}
-	if (legacy) {
-		tx.set(ref, {[field]: legacy}, {merge: true});
 		return false;
 	}
 	tx.set(ref, {[field]: FieldValue.serverTimestamp()}, {merge: true});
@@ -130,7 +122,7 @@ export const announceAdventGames = onSchedule({
 				try {
 					const ruleSnap = await (db.doc(game.rule.path) as DocumentReference<GameRule>).get();
 					const rule = ruleSnap.data();
-					if (!rule || !await claim(announcementRef, field, game[field])) {
+					if (!rule || !await claim(announcementRef, field)) {
 						continue;
 					}
 					try {
