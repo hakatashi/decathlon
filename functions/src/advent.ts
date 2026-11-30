@@ -1,10 +1,10 @@
 import {WebClient} from '@slack/web-api';
 import {FieldValue} from 'firebase-admin/firestore';
-import type {CollectionReference, DocumentReference, QueryDocumentSnapshot} from 'firebase-admin/firestore';
+import type {CollectionReference, DocumentReference, QueryDocumentSnapshot, Timestamp} from 'firebase-admin/firestore';
 import {info as logInfo, error as logError} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {onSchedule} from 'firebase-functions/scheduler';
-import type {Athlon, Game, GameRule} from '~/lib/schema.js';
+import type {AdventAnnouncement, Athlon, Game, GameRule} from '~/lib/schema.js';
 import {getWeekOfGame} from './lib/advent.js';
 import {db} from './firebase.js';
 
@@ -63,18 +63,29 @@ export const buildAnnouncement = (
 	return lines.join('\n');
 };
 
-const claim = (ref: DocumentReference<Game>, field: 'announcedAt' | 'previewAnnouncedAt') => db.runTransaction(async (tx) => {
+type AnnouncementField = 'announcedAt' | 'previewAnnouncedAt';
+
+/**
+ * Announcement state is kept in `athlons/{athlonId}/announcements/{gameId}` rather than on the game document,
+ * because game documents are managed by Terraform and any app-side fields get wiped on `terraform apply`.
+ * `legacy` is the value of the deprecated field on the game document; if present it is migrated.
+ */
+const claim = (ref: DocumentReference<AdventAnnouncement>, field: AnnouncementField, legacy?: Timestamp) => db.runTransaction(async (tx) => {
 	const snap = await tx.get(ref);
 	if (snap.get(field)) {
 		return false;
 	}
-	tx.update(ref, {[field]: FieldValue.serverTimestamp()});
+	if (legacy) {
+		tx.set(ref, {[field]: legacy}, {merge: true});
+		return false;
+	}
+	tx.set(ref, {[field]: FieldValue.serverTimestamp()}, {merge: true});
 	return true;
 });
 
 /**
  * Posts daily game announcements for advent-calendar athlons.
- * Runs frequently and is idempotent via `Game.announcedAt` / `Game.previewAnnouncedAt`.
+ * Runs frequently and is idempotent via the `AdventAnnouncement` documents.
  */
 export const announceAdventGames = onSchedule({
 	schedule: 'every 5 minutes',
@@ -101,13 +112,15 @@ export const announceAdventGames = onSchedule({
 			if (!game.publishAt) {
 				continue;
 			}
+			const announcementRef = athlonDoc.ref.collection('announcements').doc(gameDoc.id) as DocumentReference<AdventAnnouncement>;
+			const announcement = (await announcementRef.get()).data();
 			const publishAtMillis = game.publishAt.toMillis();
-			const phases: {phase: Phase, field: 'announcedAt' | 'previewAnnouncedAt', due: boolean}[] = [
+			const phases: {phase: Phase, field: AnnouncementField, due: boolean}[] = [
 				{phase: 'start', field: 'announcedAt', due: publishAtMillis <= now},
 				{phase: 'preview', field: 'previewAnnouncedAt', due: game.kind === 'weekend' && getJstMidnight(publishAtMillis) <= now && now < publishAtMillis},
 			];
 			for (const {phase, field, due} of phases) {
-				if (!due || game[field]) {
+				if (!due || announcement?.[field]) {
 					continue;
 				}
 				// Do not announce stale games (e.g. when first deployed mid-event) more than a day late.
@@ -117,7 +130,7 @@ export const announceAdventGames = onSchedule({
 				try {
 					const ruleSnap = await (db.doc(game.rule.path) as DocumentReference<GameRule>).get();
 					const rule = ruleSnap.data();
-					if (!rule || !await claim(gameDoc.ref, field)) {
+					if (!rule || !await claim(announcementRef, field, game[field])) {
 						continue;
 					}
 					try {
@@ -128,7 +141,7 @@ export const announceAdventGames = onSchedule({
 						})));
 						logInfo(`Announced game ${gameDoc.id} (${phase})`);
 					} catch (error) {
-						await gameDoc.ref.update({[field]: FieldValue.delete()});
+						await announcementRef.update({[field]: FieldValue.delete()});
 						throw error;
 					}
 				} catch (error) {
