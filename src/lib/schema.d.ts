@@ -127,12 +127,6 @@ export interface Game extends DocumentData {
 	kind?: 'weekday' | 'weekend',
 	publishAt?: Timestamp,
 	duration?: number | null,
-
-	/** @deprecated Game documents are managed by Terraform; use `AdventAnnouncement` instead. Only read for migration. */
-	announcedAt?: Timestamp,
-
-	/** @deprecated See `announcedAt`. */
-	previewAnnouncedAt?: Timestamp,
 }
 
 /** `athlons/{athlonId}/announcements/{gameId}`: Slack announcement state written by the `announceAdventGames` scheduled function. */
