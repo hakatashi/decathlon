@@ -8,6 +8,7 @@ import {collection, CollectionReference, doc, getFirestore, orderBy, query, wher
 import {floor, filter} from 'remeda';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
+import AdventLeaderboard from '~/components/AdventLeaderboard';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import PageTitle from '~/components/PageTitle';
@@ -304,6 +305,13 @@ const Leaderboard = () => {
 			orderBy('rank'),
 		),
 	);
+	const adventGamesData = useFirestore(
+		query(
+			collection(db, 'games') as CollectionReference<Game>,
+			where('athlon', '==', doc(db, 'athlons', param.id)),
+			orderBy('order'),
+		),
+	);
 	const referenceRecordsData = useFirestore(
 		collection(db, 'athlons', param.id, 'referenceRecords') as CollectionReference<ReferenceRecord>,
 	);
@@ -403,15 +411,33 @@ const Leaderboard = () => {
 					{(athlonRankings) => (
 						<Doc data={athlonData}>
 							{(athlon) => (
-								<RankingTable
-									ranking={athlonRankings}
-									athlonId={param.id}
-									rookieThresholdId={athlon.rookieThresholdId}
-									thresholdId={searchParams.mode === 'rookie' ? athlon.rookieThresholdId : null}
-									showRawScore={showRawScore()}
-									referenceRecords={referenceRecordsData.data ?? []}
-									isAthlonEnded={isEnded() === true}
-								/>
+								<Show
+									when={athlon.type === 'advent-calendar'}
+									fallback={(
+										<RankingTable
+											ranking={athlonRankings}
+											athlonId={param.id}
+											rookieThresholdId={athlon.rookieThresholdId}
+											thresholdId={searchParams.mode === 'rookie' ? athlon.rookieThresholdId : null}
+											showRawScore={showRawScore()}
+											referenceRecords={referenceRecordsData.data ?? []}
+											isAthlonEnded={isEnded() === true}
+										/>
+									)}
+								>
+									<Doc data={adventGamesData}>
+										{(games) => (
+											<AdventLeaderboard
+												athlonId={param.id}
+												athlon={athlon}
+												games={games}
+												ranking={athlonRankings}
+												referenceRecords={referenceRecordsData.data ?? []}
+												showRawScore={showRawScore()}
+											/>
+										)}
+									</Doc>
+								</Show>
 							)}
 						</Doc>
 					)}
