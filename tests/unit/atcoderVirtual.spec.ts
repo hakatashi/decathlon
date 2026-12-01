@@ -53,12 +53,12 @@ test('scores with penalties of accepted problems only', () => {
 		submission('abc100_a', 60, 'WA'),
 		submission('abc100_a', 120, 'CE'),
 		submission('abc100_a', 180, 'AC'),
-		// AC 後の誤答は数えない
+		// Wrong answers after the AC are not counted
 		submission('abc100_a', 200, 'WA'),
 		submission('abc100_b', 500, 'TLE'),
 		submission('abc100_b', 600, 'RE'),
 		submission('abc100_b', 900, 'AC'),
-		// 未 AC の問題の誤答はペナルティにならない
+		// Wrong answers to unaccepted problems are not penalized
 		submission('arc100_a', 1000, 'WA'),
 		submission('arc100_a', 1100, 'WJ'),
 	];

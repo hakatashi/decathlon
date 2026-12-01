@@ -2,18 +2,18 @@ import type {AtcoderVirtualConfiguration, AtcoderVirtualProblem} from '~/lib/sch
 
 const API_ENDPOINT = 'https://kenkoooo.com/atcoder/atcoder-api/v3/user/submissions';
 
-/** AtCoder Problems API が 1 回のリクエストで返す提出の最大件数 */
+/** Maximum number of submissions returned by a single AtCoder Problems API request */
 const API_PAGE_SIZE = 500;
 
 const MAX_PAGES = 20;
 
-/** AtCoder のルールで誤答ペナルティの対象になる判定結果 (CE, IE やジャッジ中のものは対象外) */
+/** Results counted as wrong answers for the penalty under the AtCoder rules (CE, IE and pending submissions are not) */
 const PENALTY_RESULTS = new Set(['WA', 'TLE', 'MLE', 'RE', 'OLE', 'QLE']);
 
-/** ジャッジが終わっていない提出の判定結果 (WJ, WR, 「3/10」のような途中経過) */
+/** Results of submissions still being judged (WJ, WR, or progress such as "3/10") */
 const isPendingResult = (result: string) => result === 'WJ' || result === 'WR' || (/^\d+\/\d+$/).test(result);
 
-/** AtCoder Problems API が返す提出 (必要なフィールドのみ) */
+/** A submission returned by the AtCoder Problems API (only the fields we use) */
 export interface AtcoderSubmission {
 	id: number,
 	epoch_second: number,
@@ -26,22 +26,22 @@ export interface AtcoderSubmission {
 
 export interface AtcoderProblemResult {
 
-	/** 最初に AC した時刻 (UNIX 秒)。未 AC なら null */
+	/** Time of the first AC (UNIX seconds), or null if not accepted */
 	acceptedAt: number | null,
 
-	/** 最初の AC より前 (未 AC ならすべて) の誤答数 */
+	/** Number of wrong answers before the first AC (all of them if not accepted) */
 	wrongCount: number,
 
-	/** ジャッジ中の提出数 */
+	/** Number of submissions still being judged */
 	pendingCount: number,
 }
 
 export interface AtcoderVirtualScore {
 
-	/** AC した問題の配点の合計 */
+	/** Sum of the scores of the accepted problems */
 	rawScore: number,
 
-	/** 最後に AC した時刻までの経過秒数に、AC した問題の誤答ペナルティを加算したもの。AC した問題がなければ 0 */
+	/** Seconds elapsed until the last AC plus the wrong-answer penalties of the accepted problems. 0 if nothing is accepted */
 	tiebreakScore: number,
 	results: Map<string, AtcoderProblemResult>,
 }
@@ -65,10 +65,10 @@ export const getMaxRawScore = (config: Pick<AtcoderVirtualConfiguration, 'proble
  */
 export interface VirtualTimeRange {
 
-	/** 開始時刻 (UNIX 秒) */
+	/** Start time (UNIX seconds) */
 	startSecond: number,
 
-	/** 終了時刻 (UNIX 秒)。この時刻ちょうどの提出は含まない */
+	/** End time (UNIX seconds). Submissions exactly at this time are excluded */
 	endSecond: number,
 }
 
@@ -171,7 +171,7 @@ export const fetchAtcoderSubmissions = async (atcoderUserId: string, fromSecond:
 		if (items.length < API_PAGE_SIZE || lastSecond >= toSecond) {
 			break;
 		}
-		// 同じ秒の提出を取りこぼさないよう、最後の提出の秒から取り直す (重複は id で除く)
+		// Resume from the second of the last submission so that none in the same second is missed (duplicates are removed by id)
 		cursor = lastSecond > cursor ? lastSecond : cursor + 1;
 	}
 

@@ -215,6 +215,9 @@ npx playwright test --update-snapshots
 ```
 Snapshot files live in `tests/e2e.spec.ts-snapshots/` and must be committed alongside the code change.
 
+### Code comments
+Write code comments (including JSDoc and comments in `firestore.rules`) in English as a rule. User-facing text such as UI labels and messages stays in Japanese. Existing Japanese comments may be left as they are, but new or rewritten comments should be in English.
+
 ### Linting
 Both the frontend and functions have separate ESLint configs based on `@hakatashi/eslint-config/typescript.js`.
 

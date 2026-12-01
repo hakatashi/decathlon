@@ -485,30 +485,30 @@ export interface ProblemSolvingConfiguration {
 
 export interface AtcoderVirtualProblem {
 
-	/** 問題のラベル (例: 'A') */
+	/** Label of the problem (e.g. 'A') */
 	label: string,
 
-	/** 問題名 */
+	/** Title of the problem */
 	title: string,
 
-	/** AtCoder のコンテスト ID (例: 'abc100')。問題ページの URL に使う */
+	/** AtCoder contest ID (e.g. 'abc100'). Used for the URL of the problem page */
 	contestId: string,
 
-	/** AtCoder の問題 ID (例: 'abc100_a')。AtCoder Problems の提出の `problem_id` と照合する */
+	/** AtCoder problem ID (e.g. 'abc100_a'). Matched against `problem_id` of the submissions from AtCoder Problems */
 	problemId: string,
 
-	/** 配点 */
+	/** Score of the problem */
 	score: number,
 }
 
-/** `gameRules/atcoder`: AtCoder の過去問を使ったバーチャルコンテストに、任意のタイミングで参加する競技 */
+/** `gameRules/atcoder`: virtual participation, started at any time, in a virtual contest of past AtCoder problems */
 export interface AtcoderVirtualConfiguration {
 	enabled?: boolean,
 
-	/** 参加者ごとの制限時間 (秒) */
+	/** Time limit for each participant (seconds) */
 	durationSeconds: number,
 
-	/** 誤答 1 回あたりの最終正解時間への加算秒数 (0 ならペナルティなし)。省略時は 0 */
+	/** Seconds added to the last AC time per wrong answer (0 for no penalty). Defaults to 0 */
 	wrongPenaltySeconds?: number,
 	problems: AtcoderVirtualProblem[],
 }

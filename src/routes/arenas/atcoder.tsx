@@ -21,7 +21,7 @@ import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {AtcoderVirtualConfiguration, AtcoderVirtualParticipation, Game, Score, UseFireStoreReturn} from '~/lib/schema';
 
-/** AtCoder Problems API への負荷を抑えるため、更新ボタンを押してから次に押せるようになるまでの時間 */
+/** Cooldown of the refresh button, to reduce the load on the AtCoder Problems API */
 const REFRESH_COOLDOWN_MS = 10 * 1000;
 
 const formatDuration = (totalSeconds: number) => {
@@ -93,7 +93,7 @@ const VirtualContest = (props: VirtualContestProps) => {
 		}
 	};
 
-	// ページを開いたときに 1 回だけ取得する (AtCoder Problems への反映には時間がかかるので、以降は参加者が手動で更新する)
+	// Fetch only once when the page is opened (AtCoder Problems lags behind AtCoder, so the participant refreshes manually afterwards)
 	refresh();
 
 	const canRefresh = createMemo(() => {

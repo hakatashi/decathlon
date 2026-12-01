@@ -37,7 +37,7 @@ interface Props {
 	defaultValue?: number,
 	defaultTiebreakValue?: number,
 
-	/** 素点に加えて、最終正解時間 (秒) を tiebreakScore として入力させる */
+	/** Also asks for the last AC time (seconds) as tiebreakScore, in addition to the raw score */
 	hasElapsedTiebreak?: boolean,
 }
 
