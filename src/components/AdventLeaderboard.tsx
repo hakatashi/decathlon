@@ -162,7 +162,8 @@ const AdventLeaderboard = (props: Props) => {
 		if (game.isAuthor) {
 			return '作問';
 		}
-		return props.showRawScore ? `${game.rawScore}` : formatPoint(dayPoint(entry, column) ?? 0);
+		// Rounded to an integer so that it fits in the narrow day cell.
+		return `${props.showRawScore ? game.rawScore : Math.round(dayPoint(entry, column) ?? 0)}`;
 	};
 
 	const heatColor = (entry: RankingEntry, column: DayColumn, [base, scale] = [0.06, 0.5]) => {
@@ -462,7 +463,7 @@ const AdventLeaderboard = (props: Props) => {
 							)}
 						</For>
 						<div class={`${styles.line} ${styles.foot}`}>
-							<div class={`${styles.footCell} ${styles.cellRank}`} style={{width: `${RANK_WIDTH + USER_WIDTH}px`, flex: 'none', 'text-align': 'left'}}>
+							<div class={`${styles.footCell} ${styles.footLabel}`} style={{width: `${RANK_WIDTH + USER_WIDTH}px`}}>
 								参加者数
 							</div>
 							<For each={currentWeeks()}>
