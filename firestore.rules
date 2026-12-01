@@ -87,6 +87,11 @@ service cloud.firestore {
                       && request.resource.data.status == 'finished';
       }
 
+      // Snapshot of `scores` taken by the `freezeAdventWeeks` function. Written only by the Admin SDK.
+      match /frozenScores/{userId} {
+        allow read;
+      }
+
       match /scores/{userId} {
         allow read;
         allow write: if request.auth != null
