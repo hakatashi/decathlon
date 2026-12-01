@@ -258,7 +258,7 @@ const processReversingDiffExecution = async (
 	if (!error && !result) {
 		error = 'No execution result';
 	}
-	if (!error && !stdout.match(/^\d+$/)) {
+	if (!error && !(/^\d+$/).exec(stdout)) {
 		error = 'stdout is not a valid format';
 	}
 

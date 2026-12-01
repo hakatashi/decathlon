@@ -26,7 +26,7 @@ const THROTTLE_DURATION = 30000;
 const EXECUTION_TIMEOUT = 90000;
 const MAX_DIFF_ROWS = 256;
 
-const FINISHED_STATUSES: BitflipProconSubmission['status'][] = ['success', 'failed', 'error', 'invalid'];
+const FINISHED_STATUSES = new Set<BitflipProconSubmission['status']>(['success', 'failed', 'error', 'invalid']);
 
 const formatHex = (value: number, length: number) => value.toString(16).padStart(length, '0');
 
@@ -134,7 +134,7 @@ const MainTab = (props: MainTabProps) => {
 
 	createEffect(() => {
 		const submissionData = submission();
-		if (submitStatus() === 'executing' && submissionData && FINISHED_STATUSES.includes(submissionData.status)) {
+		if (submitStatus() === 'executing' && submissionData && FINISHED_STATUSES.has(submissionData.status)) {
 			setSubmitStatus('throttled');
 		}
 	});
@@ -263,7 +263,7 @@ const MainTab = (props: MainTabProps) => {
 											提出成功 - bitflip数: {submissionData.score}
 										</Alert>
 									</Match>
-									<Match when={FINISHED_STATUSES.includes(submissionData.status)}>
+									<Match when={FINISHED_STATUSES.has(submissionData.status)}>
 										<Alert severity="error" sx={{my: 2}}>
 											提出失敗 ({submissionData.status})
 											{' - '}
