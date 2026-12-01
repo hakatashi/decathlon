@@ -1,0 +1,466 @@
+.champs {
+	display: grid;
+	grid-template-columns: repeat(4, minmax(0, 1fr));
+	gap: 12px;
+	margin-bottom: 20px;
+}
+
+.champ {
+	all: unset;
+	cursor: pointer;
+	box-sizing: border-box;
+	border: 1px solid #e0e0e0;
+	border-radius: 4px;
+	padding: 12px 16px;
+	display: flex;
+	align-items: center;
+	gap: 14px;
+	background: #fff;
+	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08);
+}
+
+.champActive {
+	background: #e3f2fd;
+}
+
+.champText {
+	display: flex;
+	flex-direction: column;
+	min-width: 0;
+}
+
+.champLabel {
+	font-size: 11px;
+	font-weight: 700;
+	letter-spacing: 0.08em;
+	color: #546e7a;
+}
+
+.champName {
+	font-size: 18px;
+	font-weight: 500;
+	color: #263238;
+}
+
+.champPoint {
+	font-size: 12px;
+	color: #546e7a;
+}
+
+.tabBar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px;
+	margin-bottom: 12px;
+}
+
+.tabs {
+	display: flex;
+	border-radius: 4px;
+	overflow: hidden;
+	border: 1px solid #1976d2;
+}
+
+.tab {
+	all: unset;
+	cursor: pointer;
+	box-sizing: border-box;
+	min-width: 92px;
+	padding: 8px 18px;
+	text-align: center;
+	font-size: 14px;
+	font-weight: 500;
+	letter-spacing: 0.04em;
+	background: #fff;
+	color: #1976d2;
+	border-left: 1px solid #1976d2;
+	line-height: 1.3;
+}
+
+.tab:first-child {
+	border-left: none;
+}
+
+.tabActive {
+	background: #1976d2;
+	color: #fff;
+}
+
+.tabSub {
+	display: block;
+	font-size: 10px;
+	font-weight: 400;
+	opacity: 0.85;
+}
+
+.note {
+	font-size: 13px;
+	color: #546e7a;
+	flex-grow: 1;
+}
+
+.scroll {
+	overflow-x: auto;
+	border-radius: 4px;
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+
+.table {
+	font-size: 13px;
+	color: #37474f;
+}
+
+.line {
+	display: flex;
+	align-items: stretch;
+}
+
+.weekHead {
+	flex: none;
+	box-sizing: border-box;
+	text-align: center;
+	padding: 6px 0;
+	font-size: 12px;
+	font-weight: 700;
+	color: #37474f;
+	border-left: 1px solid #fff;
+}
+
+.headLine {
+	background: #fff;
+	border-bottom: 1px solid #e0e0e0;
+}
+
+.col {
+	flex: none;
+	box-sizing: border-box;
+	border-left: 1px solid #fff;
+}
+
+.headCell {
+	padding: 6px 2px;
+	text-align: center;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.25;
+	background: #fff;
+	color: #455a64;
+}
+
+.headCellWeekend {
+	background: #37474f;
+	color: #fff;
+}
+
+.headCellToday {
+	background: #1976d2;
+	color: #fff;
+}
+
+.headCellFuture {
+	background: #f5f5f5;
+	color: #9e9e9e;
+}
+
+.headSub {
+	display: block;
+	font-weight: 400;
+	font-size: 10px;
+}
+
+.headLeft {
+	text-align: left;
+	border-left: none;
+	color: #546e7a;
+}
+
+.headWeekSum {
+	background: #cfd8dc;
+	color: #263238;
+}
+
+.headTotal {
+	background: #263238;
+	color: #fff;
+	text-align: right;
+	padding-right: 12px;
+}
+
+.row {
+	background: #fff;
+	border-bottom: 1px solid #eeeeee;
+}
+
+.rowMe {
+	background: #e3f2fd;
+}
+
+.rowRef {
+	background: #f5f5f5;
+}
+
+.cell {
+	display: flex;
+	align-items: center;
+	padding: 9px 0;
+	color: #263238;
+}
+
+.cellDay {
+	justify-content: center;
+	color: #1a1a1a;
+}
+
+.cellEmpty {
+	color: #9e9e9e;
+	background: #fff;
+}
+
+.cellFuture {
+	background: #fafafa;
+}
+
+.cellTop {
+	box-shadow: inset 0 0 0 2px #e53935;
+}
+
+.cellRank {
+	padding-left: 16px;
+	font-weight: 700;
+}
+
+.cellUser {
+	padding-left: 8px;
+	gap: 6px;
+}
+
+.cellUserMe {
+	font-weight: 700;
+}
+
+.cellWeekSum {
+	justify-content: center;
+	font-weight: 700;
+	background: #eceff1;
+}
+
+.cellTotal {
+	justify-content: flex-end;
+	padding-right: 12px;
+	font-weight: 700;
+	background: #e0e5e8;
+}
+
+.refChip {
+	font-size: 10px;
+	font-weight: 500;
+	border: 1px solid #9e9e9e;
+	border-radius: 10px;
+	padding: 0 6px;
+	color: #616161;
+}
+
+.foot {
+	background: #fffde7;
+	font-weight: 700;
+}
+
+.footCell {
+	padding: 8px 0;
+	text-align: center;
+	font-size: 12px;
+}
+
+.legend {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 20px;
+	margin-top: 14px;
+	font-size: 12px;
+	color: #546e7a;
+	align-items: center;
+}
+
+.legendItem {
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.legendGradient {
+	width: 36px;
+	height: 12px;
+	background: linear-gradient(90deg, rgba(25, 118, 210, 0.06), rgba(25, 118, 210, 0.56));
+}
+
+.legendTop {
+	width: 14px;
+	height: 14px;
+	box-shadow: inset 0 0 0 2px #e53935;
+	display: inline-block;
+}
+
+.legendWeekend {
+	width: 14px;
+	height: 14px;
+	background: #37474f;
+	display: inline-block;
+}
+
+.desktop {
+	display: block;
+}
+
+.mobile {
+	display: none;
+}
+
+.mTabs {
+	display: flex;
+	overflow-x: auto;
+	border-bottom: 1px solid #e0e0e0;
+	padding: 0 8px;
+}
+
+.mTab {
+	all: unset;
+	cursor: pointer;
+	flex: none;
+	box-sizing: border-box;
+	min-height: 48px;
+	padding: 6px 14px;
+	text-align: center;
+	font-size: 14px;
+	font-weight: 500;
+	color: #546e7a;
+	border-bottom: 3px solid transparent;
+	line-height: 1.2;
+	display: flex;
+	flex-direction: column;
+	justify-content: center;
+}
+
+.mTabActive {
+	color: #1976d2;
+	border-bottom-color: #1976d2;
+}
+
+.mTabSub {
+	font-size: 10px;
+	font-weight: 400;
+	color: #757575;
+}
+
+.mChamp {
+	background: #f5f7f8;
+	border-radius: 8px;
+	padding: 12px 14px;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	margin-top: 14px;
+}
+
+.mNote {
+	font-size: 12px;
+	color: #546e7a;
+	margin: 8px 2px 0;
+	line-height: 1.5;
+}
+
+.mRow {
+	border-top: 1px solid #eeeeee;
+	padding: 10px 16px 12px;
+	min-height: 64px;
+	box-sizing: border-box;
+}
+
+.mRowTop {
+	display: flex;
+	align-items: center;
+	gap: 12px;
+}
+
+.mRank {
+	width: 28px;
+	font-size: 18px;
+	font-weight: 700;
+	color: #263238;
+	text-align: center;
+}
+
+.mName {
+	flex-grow: 1;
+	min-width: 0;
+	font-size: 15px;
+	color: #263238;
+	display: flex;
+	align-items: center;
+	gap: 6px;
+}
+
+.mScore {
+	font-size: 18px;
+	font-weight: 700;
+	color: #263238;
+}
+
+.mUnit {
+	font-size: 11px;
+	font-weight: 400;
+	color: #546e7a;
+}
+
+.mCells {
+	display: flex;
+	gap: 6px;
+	flex-wrap: wrap;
+	margin: 8px 0 0 40px;
+}
+
+.mGroup {
+	display: flex;
+	gap: 1px;
+}
+
+.mSquare {
+	height: 14px;
+	display: block;
+}
+
+.mSquareWeekend {
+	box-shadow: inset 0 0 0 2px #37474f;
+}
+
+.mLegend {
+	border-top: 1px solid #e0e0e0;
+	padding: 12px 16px;
+	font-size: 11px;
+	color: #546e7a;
+	line-height: 1.7;
+}
+
+.mMe {
+	position: sticky;
+	bottom: 0;
+	background: #e3f2fd;
+	border-top: 2px solid #1976d2;
+	padding: 10px 16px;
+	display: flex;
+	align-items: center;
+	gap: 12px;
+	min-height: 56px;
+	box-sizing: border-box;
+	color: #0d47a1;
+}
+
+@media (max-width: 720px) {
+	.desktop {
+		display: none;
+	}
+
+	.mobile {
+		display: block;
+	}
+}
