@@ -483,6 +483,42 @@ export interface ProblemSolvingConfiguration {
 	problems: ProblemSolvingProblem[],
 }
 
+export interface AtcoderVirtualProblem {
+
+	/** 問題のラベル (例: 'A') */
+	label: string,
+
+	/** 問題名 */
+	title: string,
+
+	/** AtCoder のコンテスト ID (例: 'abc100')。問題ページの URL に使う */
+	contestId: string,
+
+	/** AtCoder の問題 ID (例: 'abc100_a')。AtCoder Problems の提出の `problem_id` と照合する */
+	problemId: string,
+
+	/** 配点 */
+	score: number,
+}
+
+/** `gameRules/atcoder`: AtCoder の過去問を使ったバーチャルコンテストに、任意のタイミングで参加する競技 */
+export interface AtcoderVirtualConfiguration {
+	enabled?: boolean,
+
+	/** 参加者ごとの制限時間 (秒) */
+	durationSeconds: number,
+
+	/** 誤答 1 回あたりの最終正解時間への加算秒数 (0 ならペナルティなし)。省略時は 0 */
+	wrongPenaltySeconds?: number,
+	problems: AtcoderVirtualProblem[],
+}
+
+/** Stored at games/{gameId}/atcoderParticipations/{userId}. Created when the participant starts the virtual contest; cannot be changed afterwards. */
+export interface AtcoderVirtualParticipation extends DocumentData {
+	atcoderUserId: string,
+	startedAt: Timestamp,
+}
+
 /** Stored at games/{gameId}/submissions/{submissionId} (`gameRules/problem-solving`). Judged by the client. */
 export interface ProblemSolvingSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,
@@ -623,6 +659,7 @@ type Configuration =
 	TypingJapaneseConfiguration |
 	ListeningMathConfiguration |
 	ProblemSolvingConfiguration |
+	AtcoderVirtualConfiguration |
 	CnnReversingConfiguration |
 	SqlConfiguration |
 	EsolangConfiguration;
