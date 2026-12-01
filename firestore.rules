@@ -250,6 +250,33 @@ service cloud.firestore {
           && submission.executedAt == null;
       }
 
+      function isProblemSolvingGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/problem-solving;
+      }
+
+      // problem-solving: once a participant has finished their own run, they can see the others' submissions (for the scoreboard)
+      function hasFinishedProblemSolving() {
+        return request.auth != null
+          && isProblemSolvingGame()
+          && get(/databases/$(database)/documents/games/$(gameId)/participations/$(request.auth.uid)).data.status == 'finished';
+      }
+
+      // The answer is judged by the client (the correct answers are in the game configuration, participants are trusted)
+      function isValidProblemSolvingSubmission(submission, game) {
+        return submission.keys().hasOnly(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
+          && submission.keys().hasAll(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
+          && submission.athlon is path
+          && game.athlon == submission.athlon
+          && submission.userId is string
+          && submission.problemId is string
+          && submission.problemId.size() > 0
+          && submission.answer is string
+          && submission.answer.size() > 0
+          && submission.answer.size() <= 1000
+          && submission.status in ['correct', 'wrong']
+          && submission.createdAt == request.time;
+      }
+
       function isValidCnnReversingSubmission(submission, game, submissionId) {
         return submission.keys().hasOnly([
             'athlon', 'userId', 'score', 'image', 'evaluationCount', 'achievedAt', 'createdAt'])
@@ -285,6 +312,7 @@ service cloud.firestore {
             )
           ) ||
           isGameEnded() ||
+          hasFinishedProblemSolving() ||
           hasSubmittedCnnReversing() ||
           // bitflip-procon: submission statuses are public (the binaries are stored in submissionCodes)
           (request.auth != null && isBitflipProconGame())
@@ -324,6 +352,10 @@ service cloud.firestore {
             (
               isBitflipProconGame() &&
               isValidBitflipProconSubmission(request.resource.data, gameData(), submissionId)
+            ) ||
+            (
+              isProblemSolvingGame() &&
+              isValidProblemSolvingSubmission(request.resource.data, gameData())
             )
           )
         );
@@ -356,6 +388,26 @@ service cloud.firestore {
                       && request.resource.data.code.size() > 0
                       && request.resource.data.code.size() <= 262144
                       && getAfter(/databases/$(database)/documents/games/$(gameId)/submissions/$(submissionId)).data.userId == request.auth.uid;
+      }
+
+      // problem-solving: hints a participant has opened (the first opening is kept, so no update is allowed)
+      match /hintOpenings/{openingId} {
+        allow read: if request.auth != null && (
+          resource.data.userId == request.auth.uid ||
+          isGameEnded() ||
+          hasFinishedProblemSolving() ||
+          isAdmin()
+        );
+        allow create: if request.auth != null
+                      && !isGameEnded()
+                      && isProblemSolvingGame()
+                      && request.resource.data.keys().hasOnly(['userId', 'problemId', 'hintId', 'openedAt'])
+                      && request.resource.data.keys().hasAll(['userId', 'problemId', 'hintId', 'openedAt'])
+                      && request.resource.data.userId == request.auth.uid
+                      && request.resource.data.problemId is string
+                      && request.resource.data.hintId is string
+                      && openingId == request.auth.uid + '_' + request.resource.data.problemId + '_' + request.resource.data.hintId
+                      && request.resource.data.openedAt == request.time;
       }
 
       match /ranking/{userId} {

@@ -422,6 +422,79 @@ export interface ListeningMathConfiguration {
 	questions: ListeningMathQuestion[],
 }
 
+export type ProblemSolvingNormalizer = 'none' | 'trim' | 'nfkc' | 'nfkc-ignore-space' | 'hiragana' | 'katakana' | 'loose';
+
+export type ProblemSolvingValidator =
+	{type: 'none'} |
+
+	/** ひらがなのみで構成されていること */
+	{type: 'hiragana-only'} |
+
+	/** ひらがなのみで構成された回文であること */
+	{type: 'hiragana-palindrome'} |
+
+	/** 文字を並べ替えると `target` (正規化後) と一致すること */
+	{type: 'sorted-chars-match', target: string};
+
+export interface ProblemSolvingHint {
+	id: string,
+
+	/** ヒントの種類 (開く前から表示される。例: 「文字種ヒント」) */
+	title: string,
+
+	/** 開いたときに最終正解時間に加算される秒数 */
+	penaltySeconds: number,
+
+	/** ヒントの内容 (Markdown)。開くまで表示されない */
+	content: string,
+}
+
+export interface ProblemSolvingProblem {
+	id: string,
+	title: string,
+
+	/** 問題文 (Markdown。`$...$` で数式を書ける) */
+	statement: string,
+	image?: string,
+	score: number,
+
+	/** 正解。提出と同じ `normalizer` で正規化してから比較する */
+	answers: string[],
+
+	/** 提出と正解の正規化方法。省略時は 'nfkc-ignore-space' */
+	normalizer?: ProblemSolvingNormalizer,
+
+	/** 提出前の有効回答チェック。有効でない回答は提出できず、誤答にもならない。省略時はチェックしない */
+	validator?: ProblemSolvingValidator,
+	hints?: ProblemSolvingHint[],
+}
+
+export interface ProblemSolvingConfiguration {
+	enabled?: boolean,
+
+	/** 誤答 1 回あたりの最終正解時間への加算秒数 (0 ならペナルティなし)。省略時は 0 */
+	wrongPenaltySeconds?: number,
+	problems: ProblemSolvingProblem[],
+}
+
+/** Stored at games/{gameId}/submissions/{submissionId} (`gameRules/problem-solving`). Judged by the client. */
+export interface ProblemSolvingSubmission extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+	problemId: string,
+	answer: string,
+	status: 'correct' | 'wrong',
+	createdAt: Timestamp,
+}
+
+/** Stored at games/{gameId}/hintOpenings/{userId}_{problemId}_{hintId}. */
+export interface ProblemSolvingHintOpening extends DocumentData {
+	userId: string,
+	problemId: string,
+	hintId: string,
+	openedAt: Timestamp,
+}
+
 export interface CnnReversingConfiguration {
 	enabled: boolean,
 	duration: number,
@@ -531,6 +604,7 @@ type Configuration =
 	PromptEngineeringConfiguration |
 	TypingJapaneseConfiguration |
 	ListeningMathConfiguration |
+	ProblemSolvingConfiguration |
 	CnnReversingConfiguration |
 	SqlConfiguration |
 	EsolangConfiguration;

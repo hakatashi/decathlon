@@ -87,6 +87,15 @@ In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions
 - Playback is derived from a timeline (`src/lib/listeningMath.ts`) based on the audio durations and the start time, so reloading mid-playback resumes at the right position. Pressing start creates `games/{gameId}/participations/{uid}`, which makes the game one-shot per user. The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
 - Audio files live in Cloud Storage (uploaded by `decathlon-infra/listening_math_audio.tf`).
 
+### Problem Solving
+The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Rule id: `gameRules/problem-solving`.
+
+- `ProblemSolvingConfiguration` (`src/lib/schema.d.ts`): `problems[]` (`statement` Markdown, `image`, `score`, `answers`, per-problem `normalizer` and `validator`, `hints[]`) and `wrongPenaltySeconds` (per game; 0 means no penalty). Correct answers live in the configuration (participants are trusted) and answers are judged on the client.
+- Normalizers (`none`, `trim`, `nfkc`, `nfkc-ignore-space`, `hiragana`, `katakana`, `loose`) and validators (`none`, `hiragana-only`, `hiragana-palindrome`, `sorted-chars-match`) are implemented in `lib/problemSolving.ts`; the configuration only selects one by name. An answer that fails the validator cannot be submitted and is neither a wrong answer nor penalized.
+- Hints are opened at any time and in any order; each adds `penaltySeconds`. Openings are stored in `games/{gameId}/hintOpenings/{uid}_{problemId}_{hintId}`; submissions in `games/{gameId}/submissions/{autoId}` (readable by the author, and by everyone after the game ends).
+- Score: `rawScore` = sum of `score` of the solved problems (not converted to 100 points; use `scoreConfiguration` accordingly), `tiebreakScore` = seconds from the participant's start to the last correct submission plus all penalties (wrong answers and hints opened before solving, of solved problems only). `tiebreakOrder` should be `asc`. The arena writes `scores/{uid}` automatically (`calculateProblemSolvingScore`), so `isScoreUserEditable` should be false.
+- The AtCoder-style scoreboard (who solved which problem, when, and with what penalty) is shown inside the arena only to a participant whose own run is over (finished or past their time limit) or after the game's `endAt`; until then others' submissions and hint openings are not readable. Only participants who are done appear in it, so it keeps updating as others finish. The ordinary leaderboard outside the arena is unchanged. `duration` and `endAt` control the participation time as usual.
+
 ### Rule Categories
 `Game.ruleCategories` is an array of `DocumentReference<Rule>` pointing to documents in the `rules` collection. Categories are displayed as chips on the game detail page. The `rules` collection is admin-only writable; pages at `/rules` and `/rules/{ruleId}` allow admins to manage rule documents with Markdown descriptions.
 
