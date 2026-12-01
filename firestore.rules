@@ -251,7 +251,7 @@ service cloud.firestore {
       }
 
       function isProblemSolvingGame() {
-        return gameData().rule == /databases/$(database)/documents/gameRules/problem-solving;
+        return gameData().get('arena', null) == 'problem-solving';
       }
 
       // problem-solving: once a participant has finished their own run, they can see the others' submissions (for the scoreboard)

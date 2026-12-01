@@ -199,7 +199,7 @@ export const resetGameSubmission = onCall(async (request) => {
 	}
 
 	// problem-solving: submissions are stored with auto-generated ids, and hint openings are tracked separately
-	if (gameData.rule.path === 'gameRules/problem-solving') {
+	if (gameData.arena === 'problem-solving') {
 		for (const collectionName of ['submissions', 'hintOpenings']) {
 			const snapshot = await db.collection(`games/${gameId}/${collectionName}`).where('userId', '==', targetUid).get();
 			await Promise.all(snapshot.docs.map((doc) => doc.ref.delete()));
