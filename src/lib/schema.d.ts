@@ -475,7 +475,14 @@ export interface ProblemSolvingProblem {
 	score: number,
 
 	/** 正解。提出と同じ `normalizer` で正規化してから比較する */
-	answers: string[],
+	answers?: string[],
+
+	/**
+	 * SHA-256 digests (lowercase hex, of the UTF-8 encoding) of the normalized correct answers.
+	 * Used instead of `answers` to keep the answers secret from participants who read the configuration (e.g. CTF flags).
+	 * Only effective for answers that cannot be brute-forced. The answers are not shown even after the game ends; use `explanation` if needed.
+	 */
+	answerHashes?: string[],
 
 	/** 提出と正解の正規化方法。省略時は 'nfkc-ignore-space' */
 	normalizer?: ProblemSolvingNormalizer,

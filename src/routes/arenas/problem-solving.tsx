@@ -152,8 +152,8 @@ const ProblemCard = (props: ProblemCardProps) => {
 					</For>
 				</Stack>
 			</Show>
-			<Show when={props.readOnly}>
-				<Typography variant="body2">正解: {props.problem.answers.join(' / ')}</Typography>
+			<Show when={props.readOnly ? (props.problem.answers?.length ?? 0) > 0 : null}>
+				<Typography variant="body2">正解: {props.problem.answers?.join(' / ')}</Typography>
 			</Show>
 			<Show when={(props.readOnly || isSolved()) ? props.problem.explanation : null}>
 				{(explanation) => (
@@ -401,7 +401,7 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 		if (validateAnswer(normalized, problem.validator, problem.normalizer) !== null) {
 			throw new Error('有効な回答ではありません');
 		}
-		const status = isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
+		const status = await isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
 		await addDoc(collection(db, 'games', gameId, 'submissions'), {
 			athlon: props.game.athlon,
 			userId: uid,
