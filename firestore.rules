@@ -87,6 +87,18 @@ service cloud.firestore {
                       && request.resource.data.status == 'finished';
       }
 
+      // atcoder: virtual participation in an AtCoder virtual contest. The AtCoder user ID cannot be changed once started.
+      match /atcoderParticipations/{userId} {
+        allow read: if request.auth != null;
+        allow create: if request.auth != null
+                      && request.auth.uid == userId
+                      && gameData().rule == /databases/$(database)/documents/gameRules/atcoder
+                      && request.resource.data.keys().hasOnly(['atcoderUserId', 'startedAt'])
+                      && request.resource.data.atcoderUserId is string
+                      && request.resource.data.atcoderUserId.matches('^[A-Za-z0-9_]{3,16}$')
+                      && request.resource.data.startedAt == request.time;
+      }
+
       // Snapshot of `scores` taken by the `freezeAdventWeeks` function. Written only by the Admin SDK.
       match /frozenScores/{userId} {
         allow read;

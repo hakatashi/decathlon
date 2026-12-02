@@ -206,6 +206,13 @@ export const resetGameSubmission = onCall(async (request) => {
 		}
 	}
 
+	// atcoder: the virtual participation (AtCoder user ID and start time)
+	const atcoderParticipationRef = db.doc(`games/${gameId}/atcoderParticipations/${targetUid}`);
+	const atcoderParticipationData = await atcoderParticipationRef.get();
+	if (atcoderParticipationData.exists) {
+		await atcoderParticipationRef.delete();
+	}
+
 	const scoreRef = db.doc(`games/${gameId}/scores/${targetUid}`) as DocumentReference<Score>;
 	const scoreData = await scoreRef.get();
 	if (scoreData.exists) {

@@ -36,6 +36,9 @@ interface Props {
 	scoreConfigurationType: string,
 	defaultValue?: number,
 	defaultTiebreakValue?: number,
+
+	/** Also asks for the last AC time (seconds) as tiebreakScore, in addition to the raw score */
+	hasElapsedTiebreak?: boolean,
 }
 
 declare module 'solid-js' {
@@ -123,9 +126,36 @@ const ScoreRecordDialog = (props: Props) => {
 								value={score()}
 								onChange={(event, value) => {
 									setScore(Number.parseInt(value));
-									setTiebreakScore(0);
+									if (!props.hasElapsedTiebreak) {
+										setTiebreakScore(0);
+									}
 								}}
 							/>
+							<Show when={props.hasElapsedTiebreak}>
+								<Stack direction="row" spacing={2} sx={{mt: 2}}>
+									<TextField
+										label="最終正解時間 (分)"
+										variant="standard"
+										type="number"
+										inputProps={{inputMode: 'numeric', pattern: '[0-9]*', min: 0}}
+										value={Math.floor(tiebreakScore() / 60)}
+										onChange={(_event, value) => {
+											setTiebreakScore((Number.parseInt(value) || 0) * 60 + tiebreakScore() % 60);
+										}}
+									/>
+									<TextField
+										label="(秒)"
+										variant="standard"
+										type="number"
+										inputProps={{inputMode: 'numeric', pattern: '[0-9]*', min: 0, max: 59}}
+										value={tiebreakScore() % 60}
+										onChange={(_event, value) => {
+											const seconds = Math.min(59, Math.max(0, Number.parseInt(value) || 0));
+											setTiebreakScore(Math.floor(tiebreakScore() / 60) * 60 + seconds);
+										}}
+									/>
+								</Stack>
+							</Show>
 						</Match>
 					</Switch>
 				</DialogContentText>
@@ -579,6 +609,7 @@ const AthlonGame = () => {
 											scoreInputNote={game.scoreInputNote}
 											scoreConfigurationType={game.scoreConfiguration.type}
 											maxRawScore={game.maxRawScore}
+											hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
 											onSubmit={handleScoreSubmit}
 											onClose={handleCloseDialog}
 										/>
@@ -590,6 +621,7 @@ const AthlonGame = () => {
 											scoreInputNote={game.scoreInputNote}
 											scoreConfigurationType={game.scoreConfiguration.type}
 											maxRawScore={game.maxRawScore}
+											hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
 											onSubmit={handleScoreSubmit}
 											onClose={handleCloseDialog}
 											defaultValue={score.rawScore}
