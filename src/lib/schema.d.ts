@@ -452,6 +452,16 @@ export interface ProblemSolvingHint {
 	content: string,
 }
 
+/** A file distributed with a problem (e.g. a CTF challenge binary) */
+export interface ProblemSolvingAttachment {
+
+	/** File name shown on the download button */
+	name: string,
+
+	/** Absolute URL of the file (e.g. a public Cloud Storage URL uploaded by decathlon-infra) */
+	url: string,
+}
+
 export interface ProblemSolvingProblem {
 	id: string,
 	title: string,
@@ -459,6 +469,9 @@ export interface ProblemSolvingProblem {
 	/** 問題文 (Markdown。`$...$` で数式を書ける) */
 	statement: string,
 	image?: string,
+
+	/** Files distributed with the problem. Shown as download links below the statement */
+	attachments?: ProblemSolvingAttachment[],
 	score: number,
 
 	/** 正解。提出と同じ `normalizer` で正規化してから比較する */

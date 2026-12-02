@@ -1,4 +1,5 @@
 import {useSearchParams} from '@solidjs/router';
+import {Download} from '@suid/icons-material';
 import {Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
 import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, query, serverTimestamp, setDoc, where} from 'firebase/firestore';
@@ -98,6 +99,29 @@ const ProblemCard = (props: ProblemCardProps) => {
 			<MarkdownWithMath content={props.problem.statement}/>
 			<Show when={props.problem.image}>
 				<img class={styles.image} src={props.problem.image} alt={`${props.problem.title}の画像`}/>
+			</Show>
+			<Show when={(props.problem.attachments?.length ?? 0) > 0}>
+				<div class={styles.attachments}>
+					<Typography variant="subtitle2">添付ファイル</Typography>
+					<div class={styles.attachmentList}>
+						<For each={props.problem.attachments}>
+							{(attachment) => (
+								<Button
+									variant="outlined"
+									size="small"
+									component="a"
+									href={attachment.url}
+									download={attachment.name}
+									target="_blank"
+									rel="noopener noreferrer"
+									startIcon={<Download/>}
+								>
+									{attachment.name}
+								</Button>
+							)}
+						</For>
+					</div>
+				</div>
 			</Show>
 			<Show when={(props.problem.hints?.length ?? 0) > 0}>
 				<Stack spacing={1}>

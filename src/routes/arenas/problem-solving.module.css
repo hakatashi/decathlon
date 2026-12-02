@@ -34,6 +34,18 @@
 	align-self: flex-start;
 }
 
+.attachments {
+	display: flex;
+	flex-direction: column;
+	gap: 0.5rem;
+}
+
+.attachmentList {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}
+
 .hint {
 	border: 1px dashed #999;
 	border-radius: 4px;
