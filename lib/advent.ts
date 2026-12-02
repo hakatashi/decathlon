@@ -1,4 +1,4 @@
-import type {Athlon, AthlonWeek, Game, GameParticipation} from '~/lib/schema.js';
+import type {Athlon, AthlonWeek, Game, GameParticipation, RankingEntry} from '~/lib/schema.js';
 
 interface TimestampLike {
 	toMillis: () => number,
@@ -25,6 +25,28 @@ export const getWeekOfGame = (athlon: Pick<Athlon, 'weeks'>, game: Pick<Game, 'w
 		return null;
 	}
 	return athlon.weeks.find((week) => week.index === game.week) ?? null;
+};
+
+export type AdventWeekStatus = 'frozen' | 'running' | 'upcoming';
+
+/**
+ * Returns the state of the week at the given time. A week counts as frozen as soon as `freezeAt` has passed,
+ * even before the `freezeAdventWeeks` function has set `frozen`, since later participations no longer count.
+ */
+export const getAdventWeekStatus = (week: AthlonWeek, now: number): AdventWeekStatus => {
+	if (week.frozen === true || (week.freezeAt as TimestampLike).toMillis() <= now) {
+		return 'frozen';
+	}
+	return (week.startAt as TimestampLike).toMillis() <= now ? 'running' : 'upcoming';
+};
+
+/**
+ * Returns the top entries of a weekly ranking and their point. Reference records and zero points are excluded.
+ */
+export const getWeekChampions = (ranking: RankingEntry[]) => {
+	const entries = ranking.filter((entry) => !entry.referenceRecordId && entry.point > 0);
+	const point = Math.max(0, ...entries.map((entry) => entry.point));
+	return {tops: entries.filter((entry) => entry.point === point), point};
 };
 
 /**

@@ -2,14 +2,17 @@ import {A} from '@solidjs/router';
 import {ExpandMore} from '@suid/icons-material';
 import {Button, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
-import {collection, CollectionReference, DocumentReference, getFirestore, query, where} from 'firebase/firestore';
+import {collection, CollectionReference, doc, DocumentReference, getFirestore, orderBy, query, where} from 'firebase/firestore';
 import {floor} from 'remeda';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
-import {createEffect, createMemo, createSignal, For, JSX, onCleanup, onMount, Show} from 'solid-js';
+import {createEffect, createMemo, createSignal, For, JSX, Match, onCleanup, onMount, Show, Switch} from 'solid-js';
 import styles from './AdventCalendar.module.css';
 import Doc from './Doc';
+import Username from './Username';
+import {getAdventWeekStatus, getWeekChampions} from '~/../lib/advent';
+import type {AdventWeekStatus} from '~/../lib/advent';
 import {getGamePath} from '~/lib/const';
-import type {Athlon, Game, GameRule, RankingEntry, UseFireStoreReturn} from '~/lib/schema';
+import type {Athlon, AthlonWeek, Game, GameRule, RankingEntry, Score, UseFireStoreReturn} from '~/lib/schema';
 
 const JST_OFFSET = 9 * 60 * 60 * 1000;
 const WEEKDAY_LABELS = ['月', '火', '水', '木', '金', '土', '日'];
@@ -32,11 +35,26 @@ const formatTime = (millis: number) => {
 	return `${d.getUTCHours()}:${pad(d.getUTCMinutes())}`;
 };
 
+const formatFreezeTime = (millis: number) => {
+	const d = toJstDate(millis);
+	return `${formatMonthDay(millis)} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
+};
+
+const WEEK_STATUS_LABELS: Record<AdventWeekStatus, string> = {frozen: '凍結済', running: '集計中', upcoming: '開催前'};
+
 interface Props {
 	athlonId: string,
 	athlon: Athlon,
 	games: Game[],
 }
+
+/**
+ * - `locked`: not published yet
+ * - `done`: has a score counted in the ranking
+ * - `closed`: no counted score and the week is frozen
+ * - `today`, `late`, `open`: can still be joined in time; the day of the game is today, past or yet to come
+ */
+type CellState = 'locked' | 'done' | 'closed' | 'today' | 'late' | 'open';
 
 interface DayCell {
 	game: Game,
@@ -52,6 +70,54 @@ const GameName = (props: {game: Game}) => {
 		<Doc data={ruleData}>
 			{(rule) => rule.name}
 		</Doc>
+	);
+};
+
+/**
+ * Status of a game of a frozen week without a counted score. A live score can then only come from a participation
+ * after the freeze, which must not be shown as "not participated".
+ */
+const ClosedStatus = (props: {gameId: string, userId: string, compact?: boolean}) => {
+	const app = useFirebaseApp();
+	const db = getFirestore(app);
+	const scoreData = useFirestore(doc(db, 'games', props.gameId, 'scores', props.userId) as DocumentReference<Score>);
+	return (
+		<Show when={!scoreData.loading}>
+			<Show when={scoreData.data} fallback={props.compact ? '未参加' : '未参加 · 受付終了'}>
+				{props.compact ? '得点対象外' : '参加済 · 得点対象外'}
+			</Show>
+		</Show>
+	);
+};
+
+const WeekChampion = (props: {athlonId: string, week: number}) => {
+	const app = useFirebaseApp();
+	const db = getFirestore(app);
+	const rankingData = useFirestore(
+		query(
+			collection(db, 'athlons', props.athlonId, 'weeklyRankings', String(props.week), 'rankings') as CollectionReference<RankingEntry>,
+			orderBy('rank'),
+		),
+	);
+	const champions = createMemo(() => getWeekChampions(rankingData.data ?? []));
+
+	return (
+		<Show when={champions().tops[0]?.userId} keyed>
+			{(userId) => (
+				<div class={styles.champion}>
+					<svg role="img" aria-label="週間チャンピオン" class={styles.championStar} width="14" height="14" viewBox="0 0 24 24">
+						<path d="M12 2l2.9 6.3 6.9.7-5.2 4.6 1.5 6.8L12 17l-6.1 3.4 1.5-6.8L2.2 9l6.9-.7z"/>
+					</svg>
+					<div class={styles.championText}>
+						<Username userId={userId} noIcon/>
+						<Show when={champions().tops.length > 1}>
+							<div>ほか{champions().tops.length - 1}名</div>
+						</Show>
+						<div>{formatPoint(champions().point)}点</div>
+					</div>
+				</div>
+			)}
+		</Show>
 	);
 };
 
@@ -81,13 +147,15 @@ const AdventCalendar = (props: Props) => {
 		}
 	});
 
-	const getMyPoint = (gameId: string) => {
+	const getMyPoint = (game: Game) => {
 		if (!userId()) {
 			return null;
 		}
-		const game = myRankingData()?.data?.[0]?.games.find((g) => g.gameId === gameId);
-		return game?.hasScore ? game.point : null;
+		const score = myRankingData()?.data?.[0]?.games.find((g) => g.gameId === game.id);
+		return score?.hasScore ? score.point * (game.weight ?? 1) : null;
 	};
+
+	const isMyRankingLoading = () => authState.loading || (userId() !== undefined && myRankingData()?.loading !== false);
 
 	const startDate = () => Math.floor((props.athlon.startAt.toMillis() + JST_OFFSET) / (24 * 60 * 60 * 1000)) * (24 * 60 * 60 * 1000);
 
@@ -111,6 +179,7 @@ const AdventCalendar = (props: Props) => {
 			const days = weekCells.map((c) => c.game.day ?? 0);
 			return {
 				index,
+				definition,
 				label: definition?.label ?? `第${index}週`,
 				cells: weekCells,
 				from: weekCells[0]?.date ?? 0,
@@ -125,6 +194,35 @@ const AdventCalendar = (props: Props) => {
 	const todayCell = () => cells().find((c) => c.game.day === todayDay());
 
 	const isPublished = (cell: DayCell) => !cell.game.publishAt || cell.game.publishAt.toMillis() <= now();
+
+	const weekStatus = (definition: AthlonWeek | undefined) => (definition ? getAdventWeekStatus(definition, now()) : null);
+
+	const cellState = (cell: DayCell): CellState => {
+		if (!isPublished(cell)) {
+			return 'locked';
+		}
+		if (getMyPoint(cell.game) !== null) {
+			return 'done';
+		}
+		if (weekStatus(props.athlon.weeks?.find((w) => w.index === cell.game.week)) === 'frozen') {
+			return 'closed';
+		}
+		const day = cell.game.day ?? 0;
+		if (day === todayDay()) {
+			return 'today';
+		}
+		return day < todayDay() ? 'late' : 'open';
+	};
+
+	/** The points of the user in the week out of the maximum of the games published so far. */
+	const weekSummary = (week: {definition?: AthlonWeek, cells: DayCell[]}) => {
+		if (!userId() || isMyRankingLoading() || weekStatus(week.definition) === 'upcoming') {
+			return '—';
+		}
+		const point = week.cells.reduce((total, cell) => total + (getMyPoint(cell.game) ?? 0), 0);
+		const maxPoint = week.cells.filter(isPublished).reduce((total, cell) => total + cell.points, 0);
+		return `あなた ${formatPoint(point)} / ${formatPoint(maxPoint)}`;
+	};
 
 	const publishLabel = (cell: DayCell) => {
 		const publishAt = cell.game.publishAt?.toMillis();
@@ -182,22 +280,46 @@ const AdventCalendar = (props: Props) => {
 		return classes.join(' ');
 	};
 
-	const renderStatus = (cell: DayCell): JSX.Element => {
-		const point = () => getMyPoint(cell.game.id);
-		return (
-			<Show
-				when={isPublished(cell)}
-				fallback={<span>開催前</span>}
-			>
-				<Show
-					when={point() !== null}
-					fallback={<div class={styles.rowAction}>参加する</div>}
-				>
-					<div class={styles.rowDone}>{formatPoint(point() ?? 0)}<span class={styles.cellSub}> /{cell.points}</span></div>
-				</Show>
+	const renderClosed = (cell: DayCell, compact: boolean): JSX.Element => (
+		<Show when={!isMyRankingLoading()}>
+			<Show when={userId()} fallback={compact ? '受付終了' : '未参加 · 受付終了'} keyed>
+				{(uid) => <ClosedStatus gameId={cell.game.id} userId={uid} compact={compact}/>}
 			</Show>
-		);
-	};
+		</Show>
+	);
+
+	const renderCellStatus = (cell: DayCell): JSX.Element => (
+		<Switch fallback={<div class={styles.cellButton}>参加する</div>}>
+			<Match when={cellState(cell) === 'locked'}>
+				<div class={styles.cellSub}>{publishLabel(cell)}</div>
+			</Match>
+			<Match when={cellState(cell) === 'done'}>
+				<div class={styles.cellDone}>
+					参加済 <span>{formatPoint(getMyPoint(cell.game) ?? 0)} / {cell.points}</span>
+				</div>
+			</Match>
+			<Match when={cellState(cell) === 'closed'}>
+				<div class={styles.cellSub}>{renderClosed(cell, false)}</div>
+			</Match>
+		</Switch>
+	);
+
+	const renderRowStatus = (cell: DayCell): JSX.Element => (
+		<Switch fallback={<div class={styles.rowAction}>参加する</div>}>
+			<Match when={cellState(cell) === 'locked'}>
+				<span>開催前</span>
+			</Match>
+			<Match when={cellState(cell) === 'done'}>
+				<div class={styles.rowDone}>{formatPoint(getMyPoint(cell.game) ?? 0)}<span class={styles.cellSub}> /{cell.points}</span></div>
+			</Match>
+			<Match when={cellState(cell) === 'closed'}>
+				<div class={styles.cellSub}>{renderClosed(cell, true)}</div>
+			</Match>
+			<Match when={cellState(cell) === 'late'}>
+				<div class={styles.rowLate}>あとから参加</div>
+			</Match>
+		</Switch>
+	);
 
 	return (
 		<>
@@ -246,6 +368,10 @@ const AdventCalendar = (props: Props) => {
 							<div class={styles.weekRow}>
 								<div class={styles.weekLabel}>
 									<div class={styles.weekName}>{week.label}</div>
+									{/* The weekly ranking is final only once the freezing function has set `frozen` */}
+									<Show when={week.definition?.frozen === true}>
+										<WeekChampion athlonId={props.athlonId} week={week.index}/>
+									</Show>
 									<A class={styles.weekLink} href="./leaderboard">ランキング →</A>
 								</div>
 								<For each={WEEKDAY_LABELS}>
@@ -266,19 +392,7 @@ const AdventCalendar = (props: Props) => {
 														<Show when={c.weekend ? c.game.publishAt : null}>
 															<div class={styles.cellSub}>{startLabel(c)}</div>
 														</Show>
-														<Show
-															when={isPublished(c)}
-															fallback={<div class={styles.cellSub}>{publishLabel(c)}</div>}
-														>
-															<Show
-																when={getMyPoint(c.game.id) !== null}
-																fallback={<div class={styles.cellButton}>参加する</div>}
-															>
-																<div class={styles.cellDone}>
-																	参加済 <span>{formatPoint(getMyPoint(c.game.id) ?? 0)} / {c.points}</span>
-																</div>
-															</Show>
-														</Show>
+														{renderCellStatus(c)}
 													</A>
 												)}
 											</Show>
@@ -302,11 +416,20 @@ const AdventCalendar = (props: Props) => {
 								onClick={() => setOpenWeeks({...openWeeks(), [week.index]: !isWeekOpen(week.index, week.from, week.to)})}
 							>
 								<span class={styles.weekHeaderText}>
-									<span class={styles.weekHeaderTitle}>{week.label}</span>
+									<span class={styles.weekHeaderHead}>
+										<span class={styles.weekHeaderTitle}>{week.label}</span>
+										<Show when={weekStatus(week.definition)} keyed>
+											{(status) => <span class={`${styles.weekChip} ${styles[status]}`}>{WEEK_STATUS_LABELS[status]}</span>}
+										</Show>
+									</span>
 									<span class={styles.weekHeaderRange}>
 										{`${new Date(week.from).getUTCMonth() + 1}/${new Date(week.from).getUTCDate()}`}–{new Date(week.to).getUTCDate()}
+										<Show when={week.definition} keyed>
+											{(definition) => ` · ${formatFreezeTime(definition.freezeAt.toMillis())} 凍結`}
+										</Show>
 									</span>
 								</span>
+								<span class={styles.weekSummary}>{weekSummary(week)}</span>
 								<ExpandMore
 									sx={{transform: isWeekOpen(week.index, week.from, week.to) ? 'rotate(180deg)' : 'none'}}
 								/>
@@ -327,7 +450,7 @@ const AdventCalendar = (props: Props) => {
 													{whenLabel(c)}
 												</div>
 											</div>
-											<div class={styles.rowStatus}>{renderStatus(c)}</div>
+											<div class={styles.rowStatus}>{renderRowStatus(c)}</div>
 										</A>
 									)}
 								</For>
@@ -338,7 +461,7 @@ const AdventCalendar = (props: Props) => {
 			</div>
 
 			<p class={styles.notes}>
-				参加できるのは各競技 1 回だけです。各週の凍結後に完了した参加は得点に反映されません。
+				参加できるのは各競技 1 回だけです。各週の凍結後も競技に参加できますが、凍結後に完了した参加は得点に入りません。
 			</p>
 		</>
 	);
