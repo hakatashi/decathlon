@@ -80,6 +80,13 @@ In the `bitflip-procon` game (`src/routes/arenas/bitflip-procon.tsx`), participa
 - The challenge binary is stored in Cloud Storage at `assets/bitflip-procon/{filename}` (`configuration.files`).
 - Binaries are executed by the `hakatashi/bitflip-procon` image (defined in `../diff-challenge/langs/bitflip-procon`).
 
+### Reversing Diff
+In the `reversing-diff` game (`src/routes/arenas/reversing-diff.tsx`), participants submit source code whose build is as close as possible to a given binary.
+
+- A game without `Game.duration` is open to everyone from publication until `endAt`, and others' submissions become readable after `endAt`.
+- A game with `duration` is played in per-participant runs (`games/{gameId}/participations/{uid}`). The rule and files are hidden in the arena until the participant starts, and submissions are accepted only during the run (checked by both `firestore.rules` and `onSubmissionCreated`).
+- In such a game, others' codes become readable at the earliest of the game's `endAt`, the freeze of its week and the end of the athlon (`getSubmissionRevealTime` in `lib/advent.ts`, mirrored in `firestore.rules`).
+
 ### Listening Math
 In the `listening-math` game (`src/routes/arenas/listening-math.tsx`), questions are read aloud one after another in the browser; scoring is a self-reported correct count entered via the normal score record dialog (`isScoreUserEditable`).
 

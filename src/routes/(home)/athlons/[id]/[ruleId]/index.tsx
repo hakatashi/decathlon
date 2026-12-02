@@ -7,7 +7,7 @@ import {doc, DocumentReference, getFirestore, setDoc} from 'firebase/firestore';
 import {getFunctions, httpsCallable} from 'firebase/functions';
 import {getStorage, ref} from 'firebase/storage';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
-import {createEffect, createMemo, createSignal, For, Match, Show, Switch} from 'solid-js';
+import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {tippy} from 'solid-tippy';
 import styles from './index.module.scss';
 import {isGamePublished} from '~/../lib/advent';
@@ -313,6 +313,10 @@ const AthlonGame = () => {
 	const participation = useParticipation(() => gameData.data?.[0]?.id, () => gameData.data?.[0]);
 	const usesParticipation = createMemo(() => typeof gameData.data?.[0]?.duration === 'number');
 
+	const [now, setNow] = createSignal(Date.now());
+	const timer = setInterval(() => setNow(Date.now()), 1000);
+	onCleanup(() => clearInterval(timer));
+
 	const scoreRecordErrorMessage = createMemo(() => {
 		if (!gameData.data?.[0]?.isScoreUserEditable) {
 			return 'この競技はスコアを手動入力できません';
@@ -339,6 +343,9 @@ const AthlonGame = () => {
 		const uid = authState.data?.uid;
 		return Boolean(uid) && (gameData.data?.[0]?.admins?.includes(uid as string) ?? false);
 	});
+
+	// The run cannot be started before `publishAt`, except by game admins
+	const canShowParticipationGate = (game: Game) => !game.publishAt || isGamePublished(game, now()) || isGameAdmin();
 
 	const scoreRecordTippyProps = createMemo(() => ({
 		disabled: scoreRecordErrorMessage() === null,
@@ -534,7 +541,7 @@ const AthlonGame = () => {
 							<Doc data={athlonData}>
 								{(athlon) => <AdventGameInfo athlon={athlon} game={game}/>}
 							</Doc>
-							<Show when={usesParticipation() && authState.data?.uid}>
+							<Show when={usesParticipation() && authState.data?.uid ? canShowParticipationGate(game) : null}>
 								<ParticipationGate game={game} participation={participation}/>
 							</Show>
 							<MarkdownWithMath content={game.description}/>

@@ -8,13 +8,15 @@ import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {setArenaTitle, setHeaderText, useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import ParticipationGate from '~/components/ParticipationGate';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {DiffConfiguration, Game, ReversingDiffRanking, ReversingDiffSubmission, UseFireStoreReturn} from '~/lib/schema';
+import {Athlon, DiffConfiguration, Game, ReversingDiffRanking, ReversingDiffSubmission, UseFireStoreReturn} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
 
 const DEFAULT_CPP_CODE = `
 #include <iostream>
@@ -28,9 +30,12 @@ const DEFAULT_PYTHON_CODE = `
 print('Hello, World!')
 `.trim();
 
+// 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
+type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
+
 interface MainTabProps {
 	submissions: UseFireStoreReturn<ReversingDiffSubmission[] | null | undefined> | null,
-	phase: 'loading' | 'waiting' | 'playing' | 'finished',
+	phase: Phase,
 }
 
 const MainTab = (props: MainTabProps) => {
@@ -48,6 +53,7 @@ const MainTab = (props: MainTabProps) => {
 	const gameData = useFirestore(gameRef);
 
 	const [code, setCode] = createSignal<string | null>(null);
+	const [submitError, setSubmitError] = createSignal<string | null>(null);
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<ReversingDiffSubmission | null | undefined> | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
@@ -60,6 +66,7 @@ const MainTab = (props: MainTabProps) => {
 		}
 
 		setSubmission(null);
+		setSubmitError(null);
 		setSubmitStatus('executing');
 
 		let codeData = code();
@@ -75,31 +82,38 @@ const MainTab = (props: MainTabProps) => {
 			}
 		}
 
-		const submissionRef = await addDoc(
-			collection(gameRef, 'submissions') as CollectionReference<ReversingDiffSubmission>,
-			{
-				athlon: gameData.data.athlon,
-				userId: userData.uid,
-				status: 'pending',
-				language: 'cpp',
-				code: codeData,
-				stdout: null,
-				stderr: null,
-				duration: null,
-				score: null,
-				createdAt: serverTimestamp(),
-				executedAt: null,
-			},
-		);
+		try {
+			const submissionRef = await addDoc(
+				collection(gameRef, 'submissions') as CollectionReference<ReversingDiffSubmission>,
+				{
+					athlon: gameData.data.athlon,
+					userId: userData.uid,
+					status: 'pending',
+					language: 'cpp',
+					code: codeData,
+					stdout: null,
+					stderr: null,
+					duration: null,
+					score: null,
+					createdAt: serverTimestamp(),
+					executedAt: null,
+				},
+			);
 
-		setLastSubmissionTime(Date.now());
-		setSubmission(useFirestore(submissionRef));
+			setLastSubmissionTime(Date.now());
+			setSubmission(useFirestore(submissionRef));
+		} catch (error) {
+			// e.g. rejected by the rules because the time is up
+			setSubmitError(`送信に失敗しました: ${error}`);
+			setSubmitStatus('ready');
+		}
 	};
 
 	createEffect(() => {
 		const submissionDoc = submission();
 		if (submitStatus() === 'executing') {
-			if (submissionDoc?.data?.status === 'success' || submissionDoc?.data?.status === 'error') {
+			const status = submissionDoc?.data?.status;
+			if (status === 'success' || status === 'error' || status === 'invalid') {
 				setSubmitStatus('throttled');
 			}
 		}
@@ -204,6 +218,11 @@ const MainTab = (props: MainTabProps) => {
 							<Doc data={submission()}>
 								{(submissionData) => (
 									<Switch>
+										<Match when={submissionData.status === 'invalid'}>
+											<Alert severity="error" sx={{my: 2}}>
+												提出は受け付けられませんでした - {submissionData.errorMessage}
+											</Alert>
+										</Match>
 										<Match when={submissionData.status === 'success'}>
 											<Alert severity="info" sx={{my: 2}}>
 												提出成功 - Diffスコア: {submissionData.score}
@@ -225,6 +244,9 @@ const MainTab = (props: MainTabProps) => {
 									</Switch>
 								)}
 							</Doc>
+						</Show>
+						<Show when={submitError()}>
+							<Alert severity="error" sx={{my: 2}}>{submitError()}</Alert>
 						</Show>
 						<Switch>
 							<Match when={props.phase === 'finished'}>
@@ -417,35 +439,89 @@ const ReversingDiff = () => {
 
 	const user = useUser();
 	const [submissions, setSubmissions] = createSignal<UseFireStoreReturn<ReversingDiffSubmission[] | null | undefined> | null>(null);
-	const [phase, setPhase] = createSignal<'loading' | 'waiting' | 'playing' | 'finished'>('loading');
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
 
 	setArenaTitle('diff');
 
+	const [now, setNow] = createSignal(Date.now());
+	const timer = setInterval(() => setNow(Date.now()), 1000);
+	onCleanup(() => clearInterval(timer));
+
+	// Games with `duration` are played in per-participant runs. The others are open to everyone until `endAt`.
+	const usesParticipation = createMemo(() => typeof gameData.data?.duration === 'number');
+	const participation = useParticipation(() => gameId, () => gameData.data ?? undefined);
+
+	const [athlonData, setAthlonData] = createSignal<UseFireStoreReturn<Athlon | null | undefined> | null>(null);
+	const athlonPath = createMemo(() => gameData.data?.athlon.path);
 	createEffect(() => {
-		const userData = user();
-		if (userData?.uid) {
-			if (phase() === 'playing') {
-				const submissionsData = useFirestore(
-					query(
-					collection(gameRef, 'submissions') as CollectionReference<ReversingDiffSubmission>,
-					where('userId', '==', userData.uid),
-					orderBy('createdAt', 'desc'),
-					),
-				);
-				setSubmissions(submissionsData);
-			} else if (phase() === 'finished') {
-				const submissionsData = useFirestore(
-					query(
-					collection(gameRef, 'submissions') as CollectionReference<ReversingDiffSubmission>,
-					orderBy('createdAt', 'desc'),
-					),
-				);
-				setSubmissions(submissionsData);
-			}
+		const path = athlonPath();
+		if (path) {
+			setAthlonData(useFirestore(doc(db, path) as DocumentReference<Athlon>));
 		}
+	});
+
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+	const isAdmin = createMemo(() => {
+		const uid = user()?.uid;
+		return uid !== undefined && (gameData.data?.admins ?? []).includes(uid);
+	});
+	const isGameEnded = createMemo(() => {
+		const endAt = gameData.data?.endAt;
+		return endAt ? endAt.toMillis() <= now() : false;
+	});
+
+	// Whether the codes submitted by the others can be read (must agree with firestore.rules)
+	const isRevealed = createMemo(() => {
+		if (!usesParticipation()) {
+			return published() && isGameEnded();
+		}
+		const game = gameData.data;
+		const athlon = athlonData()?.data;
+		if (!game || !athlon) {
+			return false;
+		}
+		const revealTime = getSubmissionRevealTime(game, athlon);
+		return revealTime !== null && revealTime <= now();
+	});
+
+	const phase = createMemo<Phase>(() => {
+		if (!gameData.data) {
+			return 'loading';
+		}
+		if (!usesParticipation()) {
+			if (!published()) {
+				return 'waiting';
+			}
+			return isGameEnded() ? 'finished' : 'playing';
+		}
+		if (!published() && !isAdmin()) {
+			return 'waiting';
+		}
+		if (participation.loading()) {
+			return 'loading';
+		}
+		if (participation.isFinished() || isGameEnded()) {
+			return 'finished';
+		}
+		return participation.isStarted() ? 'playing' : 'ready';
+	});
+
+	// The problem (rule and target files) stays hidden until the participant starts their run
+	const isProblemVisible = createMemo(() => !usesParticipation() || participation.isStarted());
+
+	createEffect(() => {
+		const uid = user()?.uid;
+		if (!uid || phase() === 'loading' || phase() === 'waiting') {
+			return;
+		}
+		const submissionsRef = collection(gameRef, 'submissions') as CollectionReference<ReversingDiffSubmission>;
+		setSubmissions(useFirestore(
+			isRevealed()
+				? query(submissionsRef, orderBy('createdAt', 'desc'))
+				: query(submissionsRef, where('userId', '==', uid), orderBy('createdAt', 'desc')),
+		));
 	});
 
 	createEffect(() => {
@@ -454,9 +530,6 @@ const ReversingDiff = () => {
 			setSearchParams({tab: 'main'});
 		}
 	});
-
-	const [now, setNow] = createSignal(Date.now());
-	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
 
 	createEffect(() => {
 		if (gameData.loading) {
@@ -470,30 +543,6 @@ const ReversingDiff = () => {
 		if (gameData.data.rule.path !== 'gameRules/reversing-diff') {
 			throw new PageNotFoundError();
 		}
-
-		setPhase('waiting');
-
-		if (published()) {
-			setPhase('playing');
-
-			if (gameData.data.endAt && gameData.data.endAt.toDate() <= new Date()) {
-				setPhase('finished');
-			}
-		}
-	});
-
-	const intervalId = setInterval(() => {
-		setNow(Date.now());
-		if (
-			phase() === 'playing' &&
-			gameData.data?.endAt &&
-			gameData.data.endAt.toDate() <= new Date()
-		) {
-			setPhase('finished');
-		}
-	}, 1000);
-	onCleanup(() => {
-		clearInterval(intervalId);
 	});
 
 	return (
@@ -508,14 +557,20 @@ const ReversingDiff = () => {
 					競技開始までしばらくお待ち下さい。
 				</Typography>
 			</Match>
-			<Match
-				when={phase() === 'playing' || phase() === 'finished'}
-			>
+			<Match when={phase() === 'ready' || phase() === 'playing' || phase() === 'finished'}>
 				<main class={styles.app}>
 					<Container maxWidth="lg" sx={{py: 3}}>
+						<Show when={!published() && isAdmin()}>
+							<Alert severity="warning" sx={{mb: 2}}>
+								この競技はまだ公開されていません。管理者としてプレビューしています。
+							</Alert>
+						</Show>
 						<Alert severity="info">
 							与えられた実行ファイルを解析し、これになるべく近いファイルにビルドされるようなソースコードを提出してください。
 						</Alert>
+						<Show when={usesParticipation() && !(isGameEnded() && !participation.isStarted()) && gameData.data}>
+							{(game) => <ParticipationGate game={game()} participation={participation}/>}
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button
@@ -540,7 +595,16 @@ const ReversingDiff = () => {
 						</Box>
 						<Switch>
 							<Match when={searchParams.tab === 'main'}>
-								<MainTab submissions={submissions()} phase={phase()}/>
+								<Show
+									when={isProblemVisible()}
+									fallback={
+										<Typography textAlign="center" py={6}>
+											{phase() === 'finished' ? '競技は終了しました。' : '問題は競技を開始すると表示されます。'}
+										</Typography>
+									}
+								>
+									<MainTab submissions={submissions()} phase={phase()}/>
+								</Show>
 							</Match>
 							<Match when={searchParams.tab === 'submissions'}>
 								<SubmissionsTab submissions={submissions()}/>

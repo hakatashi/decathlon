@@ -69,10 +69,18 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid in gameData().admins;
       }
 
+      // The run cannot be started before the game is published (except by game admins)
+      function canStartParticipation() {
+        return gameData().get('publishAt', null) == null
+          || gameData().publishAt <= request.time
+          || isAdmin();
+      }
+
       match /participations/{userId} {
         allow read: if request.auth != null;
         allow create: if request.auth != null
                       && request.auth.uid == userId
+                      && canStartParticipation()
                       && request.resource.data.keys().hasOnly(['startedAt', 'finishedAt', 'status'])
                       && request.resource.data.startedAt == request.time
                       && request.resource.data.finishedAt == null
@@ -113,6 +121,38 @@ service cloud.firestore {
                      )
                      && request.resource.data.user == userId
                      && isValidGameScore(request.resource.data);
+      }
+
+      function isReversingDiffGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/reversing-diff;
+      }
+
+      // Games with `duration` are played in per-participant runs (participations)
+      function hasParticipationDuration() {
+        return gameData().get('duration', null) != null;
+      }
+
+      // Whether the requester's own run is open: started, not finished and within the time limit
+      function isInParticipation() {
+        let participation = get(/databases/$(database)/documents/games/$(gameId)/participations/$(request.auth.uid)).data;
+        return participation.status == 'playing'
+          && request.time < participation.startedAt + duration.value(gameData().duration, 'ms');
+      }
+
+      // Whether the week of the game has been frozen. `athlon.weeks` is ordered by `index`, which starts from 1.
+      function isWeekOfGameOver() {
+        let athlon = get(gameData().athlon).data;
+        return athlon.endAt <= request.time
+          || (
+            gameData().get('week', null) != null
+            && athlon.get('weeks', []).size() >= gameData().week
+            && athlon.weeks[gameData().week - 1].freezeAt <= request.time
+          );
+      }
+
+      // reversing-diff with per-participant runs: codes become public once the week is frozen or the athlon is over
+      function areReversingDiffCodesRevealed() {
+        return isReversingDiffGame() && hasParticipationDuration() && isWeekOfGameOver();
       }
 
       function isValidReversingDiffSubmission(submission, game) {
@@ -324,6 +364,7 @@ service cloud.firestore {
             )
           ) ||
           isGameEnded() ||
+          areReversingDiffCodesRevealed() ||
           hasFinishedProblemSolving() ||
           hasSubmittedCnnReversing() ||
           // bitflip-procon: submission statuses are public (the binaries are stored in submissionCodes)
@@ -334,7 +375,8 @@ service cloud.firestore {
           !isGameEnded() &&
           (
             (
-              gameData().rule == /databases/$(database)/documents/gameRules/reversing-diff &&
+              isReversingDiffGame() &&
+              (!hasParticipationDuration() || isInParticipation()) &&
               isValidReversingDiffSubmission(request.resource.data, gameData())
             ) ||
             (

@@ -44,3 +44,35 @@ export const getParticipationDeadline = (
 	}
 	return deadlines.length === 0 ? null : Math.min(...deadlines);
 };
+
+/**
+ * Returns whether a submission made at the given time falls within the participant's run:
+ * after the start, before the deadline, and not after the participant finished it.
+ */
+export const isSubmissionWithinParticipation = (
+	game: Pick<Game, 'duration' | 'endAt'>,
+	participation: Pick<GameParticipation, 'startedAt' | 'finishedAt'>,
+	submittedAt: number,
+) => {
+	const deadline = getParticipationDeadline(game, participation);
+	if (submittedAt < (participation.startedAt as TimestampLike).toMillis()) {
+		return false;
+	}
+	if (deadline !== null && submittedAt >= deadline) {
+		return false;
+	}
+	return !participation.finishedAt || submittedAt <= (participation.finishedAt as TimestampLike).toMillis();
+};
+
+/**
+ * Returns the time (ms since epoch) from which the submitted codes of a game with per-participant runs are public:
+ * the earliest of the game's `endAt`, the freeze of its week and the end of the athlon. Null if there is none.
+ */
+export const getSubmissionRevealTime = (
+	game: Pick<Game, 'endAt' | 'week'>,
+	athlon: Pick<Athlon, 'weeks' | 'endAt'>,
+): number | null => {
+	const times = [game.endAt, getWeekOfGame(athlon, game)?.freezeAt, athlon.endAt]
+		.flatMap((time) => (time ? [(time as TimestampLike).toMillis()] : []));
+	return times.length === 0 ? null : Math.min(...times);
+};
