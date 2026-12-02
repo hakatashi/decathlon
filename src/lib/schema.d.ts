@@ -547,7 +547,11 @@ export interface CnnReversingHint {
 }
 
 export interface CnnReversingConfiguration {
-	enabled: boolean,
+
+	/** Legacy publication flag, used only when the game has no `publishAt` */
+	enabled?: boolean,
+
+	/** Time limit of a run in milliseconds, counted from the participant's start */
 	duration: number,
 	modelUrl: string,
 	hints?: CnnReversingHint[],
