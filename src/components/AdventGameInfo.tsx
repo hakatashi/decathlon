@@ -55,10 +55,6 @@ const AdventGameInfo = (props: {athlon: Athlon, game: Game}) => {
 								{isWeekend() ? '週末競技' : '平日競技'}(満点 {props.game.maxPoint} 点)
 							</TableCell>
 						</TableRow>
-						<TableRow>
-							<TableCell component="th" scope="row">制限時間</TableCell>
-							<TableCell>{duration() === null ? 'なし' : formatDuration(duration() as number)}</TableCell>
-						</TableRow>
 						<Show when={week()}>
 							{(w) => (
 								<TableRow>
