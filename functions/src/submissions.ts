@@ -5,8 +5,9 @@ import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo, warn as logWarn} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Redis} from 'ioredis';
-import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
+import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
+import {isSubmissionWithinParticipation} from './lib/advent.js';
 
 const REDIS_URL = defineString('REDIS_URL');
 
@@ -165,6 +166,45 @@ const buildBitflipProconJobData = async ({
 	};
 };
 
+// reversing-diff with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
+const isAcceptedReversingDiffSubmission = async (gameId: string, game: Game, submission: ReversingDiffSubmission) => {
+	if (typeof game.duration !== 'number') {
+		return true;
+	}
+	const participationRef = db.doc(`games/${gameId}/participations/${submission.userId}`) as DocumentReference<GameParticipation>;
+	const participation = (await participationRef.get()).data();
+	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
+};
+
+const buildReversingDiffJobData = async ({
+	changedGameId,
+	changedSubmissionId,
+	game,
+	snapshot,
+	submissionRef,
+}: {
+	changedGameId: string;
+	changedSubmissionId: string;
+	game: Game;
+	snapshot: DocumentSnapshot;
+	submissionRef: ReturnType<typeof db.doc>;
+}): Promise<DecathlonJobData | null> => {
+	const submission = snapshot.data() as ReversingDiffSubmission;
+	if (!await isAcceptedReversingDiffSubmission(changedGameId, game, submission)) {
+		await submissionRef.update({status: 'invalid', errorMessage: 'Submitted outside of the participation time'});
+		return null;
+	}
+	const answerBlobs = await storage.bucket().file(`games/${changedGameId}/answer`).download();
+	const answer = answerBlobs.reduce((a, b) => Buffer.concat([a, b]), Buffer.alloc(0));
+	return {
+		gameId: changedGameId,
+		submissionId: changedSubmissionId,
+		imageId: 'hakatashi/diff-challenge-cpp',
+		code: `${answer.toString('base64')}\n${Buffer.from(submission.code, 'utf-8').toString('base64')}`,
+		testcases: [{stdin: ''}],
+	};
+};
+
 // --- Trigger 1: enqueue BullMQ job on new submission ---
 
 export const onSubmissionCreated = onDocumentCreated(
@@ -203,16 +243,7 @@ export const onSubmissionCreated = onDocumentCreated(
 		let jobData: DecathlonJobData | null = null;
 
 		if (game.rule.path === 'gameRules/reversing-diff') {
-			const submission = snapshot.data() as ReversingDiffSubmission;
-			const answerBlobs = await storage.bucket().file(`games/${changedGameId}/answer`).download();
-			const answer = answerBlobs.reduce((a, b) => Buffer.concat([a, b]), Buffer.alloc(0));
-			jobData = {
-				gameId: changedGameId,
-				submissionId: changedSubmissionId,
-				imageId: 'hakatashi/diff-challenge-cpp',
-				code: `${answer.toString('base64')}\n${Buffer.from(submission.code, 'utf-8').toString('base64')}`,
-				testcases: [{stdin: ''}],
-			};
+			jobData = await buildReversingDiffJobData({changedGameId, changedSubmissionId, game, snapshot, submissionRef});
 		}
 
 		if (game.rule.path === 'gameRules/bitflip-procon') {

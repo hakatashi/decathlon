@@ -206,6 +206,14 @@ export const resetGameSubmission = onCall(async (request) => {
 		}
 	}
 
+	// reversing-diff with per-participant runs: submissions have auto-generated ids. They must be removed together with
+	// the ranking entry, or the next execution would restore the score from them.
+	if (gameData.rule.path === 'gameRules/reversing-diff' && typeof gameData.duration === 'number') {
+		const snapshot = await db.collection(`games/${gameId}/submissions`).where('userId', '==', targetUid).get();
+		await Promise.all(snapshot.docs.map((doc) => doc.ref.delete()));
+		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
+	}
+
 	// atcoder: the virtual participation (AtCoder user ID and start time)
 	const atcoderParticipationRef = db.doc(`games/${gameId}/atcoderParticipations/${targetUid}`);
 	const atcoderParticipationData = await atcoderParticipationRef.get();
