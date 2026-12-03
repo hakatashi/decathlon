@@ -92,6 +92,8 @@ In the `cnn-reversing` game (`src/routes/arenas/cnn-reversing.tsx`), participant
 
 - The score is the model output (logit) minus the output for a blank canvas, so a blank canvas always scores 0. The offset is computed from the loaded model, not configured. Negative scores are recorded as `rawScore` 0.
 - `CnnReversingConfiguration.hints[]` (`showAfter` in milliseconds from the participant's start, `text` in Markdown) are shown during the run once their time has passed.
+- A run is a `games/{gameId}/participations/{uid}` document and is one-shot. The time limit is `configuration.duration` (milliseconds; `endAt` is also respected). The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
+- The drawing and the evaluation history stay in `localStorage`, tagged with the run's `startedAt` so that data of a reset run is discarded. When the time is up, the best evaluation is submitted automatically, but only from a browser that has data of the run.
 
 ### Problem Solving
 The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Games using it set `Game.arena = 'problem-solving'` (the arena, Firestore rules and `resetGameSubmission` all key on this field, not on the game rule), so each contest can have its own `gameRules` document (name, icon, description) while sharing the arena.

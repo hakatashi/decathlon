@@ -20,13 +20,15 @@ import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Bitmap, drawEllipse, drawLine, drawRect, floodFill, Point, renderBitmap, Segment, stamp} from '~/lib/bitmapPaint';
 import {CNN_IMAGE_SIZE, CnnModel, decodeCnnImage, encodeCnnImage, parseCnnModel, runCnn} from '~/lib/cnn';
 import type {CnnReversingConfiguration, CnnReversingSubmission, Game, Score, UseFireStoreReturn, User} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
 
 const SIZE = CNN_IMAGE_SIZE;
 const BRUSH_SIZES = [1, 2, 3, 4, 6, 8, 12];
 const MAX_UNDO = 100;
 
 type Tool = 'pen' | 'eraser' | 'line' | 'rect' | 'filledRect' | 'ellipse' | 'filledEllipse' | 'fill';
-type Phase = 'loading' | 'waiting' | 'playing' | 'submitting' | 'finished';
+// 'unsubmitted': the run is over but nothing was submitted and this browser has no record of the run
+type Phase = 'loading' | 'waiting' | 'playing' | 'submitting' | 'finished' | 'unsubmitted';
 
 interface LoadedModel {
 	cnn: CnnModel,
@@ -48,6 +50,17 @@ const loadEvaluations = (gameId: string): Evaluation[] => {
 		return saved ? JSON.parse(saved) as Evaluation[] : [];
 	} catch {
 		return [];
+	}
+};
+
+// The drawing and the evaluation history are kept only in the browser. They are tagged with the run they belong to
+// (`run` is the participation's startedAt in milliseconds) so that data of a run removed by a reset is never reused.
+const PENDING_RUN = 'pending';
+const RUN_DATA_KEYS = ['run', 'evaluations', 'canvas'];
+
+export const reset = (gameId: string) => {
+	for (const key of RUN_DATA_KEYS) {
+		localStorage.removeItem(storageKey(gameId, key));
 	}
 };
 
@@ -200,7 +213,20 @@ const CnnReversing = () => {
 	const nowTimer = setInterval(() => setNow(Date.now()), 1000);
 	onCleanup(() => clearInterval(nowTimer));
 	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
-	const canStart = createMemo(() => published() || isAdmin());
+	const isGameEnded = createMemo(() => {
+		const endAt = gameData.data?.endAt;
+		return endAt ? endAt.toMillis() <= now() : false;
+	});
+	const canStart = createMemo(() => (published() || isAdmin()) && !isGameEnded());
+
+	// The time limit comes from the configuration instead of Game.duration, so that the game page does not offer
+	// to start the run outside the arena.
+	const participation = useParticipation(() => gameId, () => {
+		const duration = config()?.duration;
+		return duration === undefined ? undefined : {duration, endAt: gameData.data?.endAt ?? null};
+	});
+	const startTime = createMemo(() => participation.participation()?.startedAt?.toMillis() ?? null);
+	const elapsedSince = (start: number) => Math.max(0, Math.min(Date.now() - start, config()?.duration ?? Infinity));
 
 	const [phase, setPhase] = createSignal<Phase>('loading');
 	const [model, setModel] = createSignal<LoadedModel | null>(null);
@@ -243,11 +269,6 @@ const CnnReversing = () => {
 	});
 	const latest = createMemo(() => evaluations().at(-1) ?? null);
 
-	const getStartTime = () => {
-		const saved = localStorage.getItem(storageKey(gameId, 'startTime'));
-		return saved === null ? null : Number.parseFloat(saved);
-	};
-
 	const redraw = () => {
 		const canvas = canvasEl();
 		if (canvas) {
@@ -264,6 +285,28 @@ const CnnReversing = () => {
 		bitmapVersion();
 		redraw();
 	});
+
+	const clearRunData = () => {
+		reset(gameId);
+		bitmap = new Uint8Array(SIZE * SIZE);
+		undoStack.length = 0;
+		redoStack.length = 0;
+		setEvaluations([]);
+		setBitmapVersion((v) => v + 1);
+		setHistoryVersion((v) => v + 1);
+	};
+
+	// Binds the data stored in this browser to the given run, discarding leftovers of any other run
+	const syncRunData = (start: number) => {
+		const run = localStorage.getItem(storageKey(gameId, 'run'));
+		if (run === start.toString()) {
+			return;
+		}
+		if (run !== PENDING_RUN) {
+			clearRunData();
+		}
+		localStorage.setItem(storageKey(gameId, 'run'), start.toString());
+	};
 
 	onMount(() => {
 		const savedCanvas = localStorage.getItem(storageKey(gameId, 'canvas'));
@@ -313,13 +356,20 @@ const CnnReversing = () => {
 
 		let result = best();
 		if (result === null) {
-			const startTime = getStartTime() ?? Date.now();
 			result = {
 				score: computeScore(currentModel, bitmap),
 				image: encodeCnnImage(bitmap),
-				elapsed: Math.min(Date.now() - startTime, config()?.duration ?? Infinity),
+				elapsed: elapsedSince(startTime() ?? Date.now()),
 			};
 			setEvaluations([result]);
+		}
+
+		// On a manual finish, close the run first so that it cannot be resumed even if the page is left before the score is sent.
+		// A failure here is harmless because the existence of the submission also marks the run as over.
+		// When the time is up, useParticipation records the finish. A second update would be rejected by the rules,
+		// which can make the SDK resend the submission written below and report it as failed.
+		if (participation.isPlaying()) {
+			participation.finish().catch(() => undefined);
 		}
 
 		try {
@@ -357,7 +407,7 @@ const CnnReversing = () => {
 			throw new PageNotFoundError();
 		}
 		const submission = submissionData();
-		if (!gameData.data || !submission || submission.loading) {
+		if (!gameData.data || !submission || submission.loading || participation.loading()) {
 			return;
 		}
 		if (gameData.data.rule.path !== 'gameRules/cnn-reversing') {
@@ -372,59 +422,82 @@ const CnnReversing = () => {
 			setPhase('finished');
 			return;
 		}
-		const startTime = getStartTime();
-		const duration = config()?.duration ?? 0;
-		if (startTime === null) {
+		if (!participation.isStarted()) {
 			setPhase('waiting');
-		} else if (startTime + duration <= Date.now()) {
-			if (model()) {
-				submitResult();
-			}
-		} else {
+			return;
+		}
+		// startedAt is null until the server acknowledges the start
+		const start = startTime();
+		if (start === null) {
+			return;
+		}
+		// A reset deletes the submission before the participation; do not submit again in between
+		if (phase() === 'finished') {
+			return;
+		}
+		untrack(() => syncRunData(start));
+		if (!participation.isFinished()) {
 			setPhase('playing');
+		} else if (localStorage.getItem(storageKey(gameId, 'canvas')) === null) {
+			// Submitting from here would overwrite the result of the browser used for the run with a blank canvas
+			setPhase('unsubmitted');
+		} else if (model()) {
+			submitResult();
 		}
 	});
 
-	const intervalId = setInterval(() => {
-		const startTime = getStartTime();
-		const duration = config()?.duration;
-		if (startTime === null || !duration || phase() !== 'playing') {
+	const updateTimer = () => {
+		const start = startTime();
+		const deadline = participation.deadline();
+		if (start === null || deadline === null || phase() !== 'playing') {
+			setHeaderText('');
 			return;
 		}
-		const currentElapsed = Date.now() - startTime;
-		setElapsed(currentElapsed);
-		const remaining = Math.max(Math.ceil((duration - currentElapsed) / 1000), 0);
+		setElapsed(elapsedSince(start));
+		const remaining = Math.max(Math.ceil((deadline - Date.now()) / 1000), 0);
 		const text = `${Math.floor(remaining / 60).toString().padStart(2, '0')}:${(remaining % 60).toString().padStart(2, '0')}`;
 		setHeaderText(text);
 		setRemainingText(text);
-		if (remaining === 0) {
-			submitResult();
-		}
-	}, 250);
+	};
+	createEffect(updateTimer);
+	const intervalId = setInterval(updateTimer, 250);
 	onCleanup(() => {
 		clearInterval(intervalId);
 		setHeaderText('');
 	});
 
-	const handleStart = () => {
-		if (phase() !== 'waiting' || !canStart() || !model()) {
+	const [isStarting, setIsStarting] = createSignal(false);
+	const [startError, setStartError] = createSignal<string | null>(null);
+	const handleStart = async () => {
+		if (phase() !== 'waiting' || !canStart() || !model() || isStarting()) {
 			return;
 		}
-		localStorage.setItem(storageKey(gameId, 'startTime'), Date.now().toString());
-		setPhase('playing');
+		setIsStarting(true);
+		setStartError(null);
+		clearRunData();
+		localStorage.setItem(storageKey(gameId, 'run'), PENDING_RUN);
+		commitBitmap();
+		try {
+			await participation.start();
+		} catch (error) {
+			reset(gameId);
+			setStartError(`競技を開始できませんでした: ${error}`);
+		} finally {
+			setIsStarting(false);
+		}
 	};
 
 	const handleEvaluate = () => {
 		const currentModel = model();
-		const startTime = getStartTime();
-		if (phase() !== 'playing' || !currentModel || startTime === null || isEvaluating()) {
+		const start = startTime();
+		if (phase() !== 'playing' || !currentModel || start === null || isEvaluating()) {
 			return;
 		}
 		setIsEvaluating(true);
 		// Yield to the renderer so that the progress indicator becomes visible
 		setTimeout(() => {
 			const score = computeScore(currentModel, bitmap);
-			const next = [...evaluations(), {score, image: encodeCnnImage(bitmap), elapsed: Date.now() - startTime}];
+			const next = [...evaluations(), {score, image: encodeCnnImage(bitmap), elapsed: elapsedSince(start)}];
 			setEvaluations(next);
 			localStorage.setItem(storageKey(gameId, 'evaluations'), JSON.stringify(next));
 			setIsEvaluating(false);
@@ -588,6 +661,13 @@ const CnnReversing = () => {
 	window.addEventListener('keydown', handleKeydown);
 	onCleanup(() => window.removeEventListener('keydown', handleKeydown));
 
+	const startButtonLabel = () => {
+		if (isGameEnded()) {
+			return 'この競技は終了しました';
+		}
+		return canStart() ? '競技を開始する' : '競技開始まで少々お待ちください';
+	};
+
 	const toolButtons: {value: Tool, label: string, icon: () => JSX.Element}[] = [
 		{value: 'pen', label: 'ペン', icon: () => <Create/>},
 		{value: 'eraser', label: '消しゴム', icon: () => <AutoFixNormal/>},
@@ -610,6 +690,9 @@ const CnnReversing = () => {
 			</Show>
 			<Show when={modelError()}>
 				<Alert severity="error" sx={{mb: 2}}>{modelError()}</Alert>
+			</Show>
+			<Show when={startError()}>
+				<Alert severity="error" sx={{mb: 2}}>{startError()}</Alert>
 			</Show>
 			<Show when={submitError()}>
 				<Alert
@@ -643,6 +726,10 @@ const CnnReversing = () => {
 							制限時間は{Math.round((config()?.duration ?? 0) / 60000)}分です。
 							制限時間中に評価した画像のうち、最もスコアが高いものが自動的に提出されます。
 						</Typography>
+						<Typography variant="body1" component="p" gutterBottom>
+							挑戦できるのは一度だけです。描いた画像と評価履歴はこのブラウザに保存されるので、開始から終了まで同じブラウザで遊んでください。
+							ページを閉じても残り時間は進みます。
+						</Typography>
 						<Show when={config()?.hints?.length}>
 							<Typography variant="body1" component="p" gutterBottom>
 								競技中は、時間の経過に応じてヒントが表示されます。
@@ -655,11 +742,11 @@ const CnnReversing = () => {
 						<Button
 							variant="contained"
 							size="large"
-							disabled={!canStart() || model() === null}
+							disabled={!canStart() || model() === null || isStarting()}
 							onClick={handleStart}
 						>
 							<Show when={model() !== null} fallback="モデルを読み込み中⋯⋯">
-								{canStart() ? '競技を開始する' : '競技開始まで少々お待ちください'}
+								{startButtonLabel()}
 							</Show>
 						</Button>
 					</Paper>
@@ -854,6 +941,15 @@ const CnnReversing = () => {
 				</DialogActions>
 			</Dialog>
 
+			<Show when={phase() === 'unsubmitted'}>
+				<Container maxWidth="sm">
+					<Alert severity="info" sx={{my: 3}}>
+						競技時間は終了しましたが、まだ結果が提出されていません。
+						このブラウザには競技の記録がないため、競技を開始したブラウザでこのページを開くと結果が提出されます。
+					</Alert>
+				</Container>
+			</Show>
+
 			<Show when={phase() === 'finished'}>
 				<Container maxWidth="lg">
 					<Doc data={submissionData()}>
@@ -902,12 +998,6 @@ const CnnReversing = () => {
 			</Show>
 		</main>
 	);
-};
-
-export const reset = (gameId: string) => {
-	localStorage.removeItem(storageKey(gameId, 'startTime'));
-	localStorage.removeItem(storageKey(gameId, 'evaluations'));
-	localStorage.removeItem(storageKey(gameId, 'canvas'));
 };
 
 export default CnnReversing;
