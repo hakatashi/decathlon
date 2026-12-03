@@ -1,4 +1,5 @@
 import {useSearchParams} from '@solidjs/router';
+import {Download} from '@suid/icons-material';
 import {Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
 import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, query, serverTimestamp, setDoc, where} from 'firebase/firestore';
@@ -99,6 +100,29 @@ const ProblemCard = (props: ProblemCardProps) => {
 			<Show when={props.problem.image}>
 				<img class={styles.image} src={props.problem.image} alt={`${props.problem.title}の画像`}/>
 			</Show>
+			<Show when={(props.problem.attachments?.length ?? 0) > 0}>
+				<div class={styles.attachments}>
+					<Typography variant="subtitle2">添付ファイル</Typography>
+					<div class={styles.attachmentList}>
+						<For each={props.problem.attachments}>
+							{(attachment) => (
+								<Button
+									variant="outlined"
+									size="small"
+									component="a"
+									href={attachment.url}
+									download={attachment.name}
+									target="_blank"
+									rel="noopener noreferrer"
+									startIcon={<Download/>}
+								>
+									{attachment.name}
+								</Button>
+							)}
+						</For>
+					</div>
+				</div>
+			</Show>
 			<Show when={(props.problem.hints?.length ?? 0) > 0}>
 				<Stack spacing={1}>
 					<For each={props.problem.hints}>
@@ -128,8 +152,8 @@ const ProblemCard = (props: ProblemCardProps) => {
 					</For>
 				</Stack>
 			</Show>
-			<Show when={props.readOnly}>
-				<Typography variant="body2">正解: {props.problem.answers.join(' / ')}</Typography>
+			<Show when={props.readOnly ? (props.problem.answers?.length ?? 0) > 0 : null}>
+				<Typography variant="body2">正解: {props.problem.answers?.join(' / ')}</Typography>
 			</Show>
 			<Show when={(props.readOnly || isSolved()) ? props.problem.explanation : null}>
 				{(explanation) => (
@@ -377,7 +401,7 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 		if (validateAnswer(normalized, problem.validator, problem.normalizer) !== null) {
 			throw new Error('有効な回答ではありません');
 		}
-		const status = isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
+		const status = await isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
 		await addDoc(collection(db, 'games', gameId, 'submissions'), {
 			athlon: props.game.athlon,
 			userId: uid,

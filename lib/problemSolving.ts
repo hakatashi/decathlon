@@ -55,9 +55,26 @@ export const validateAnswer = (
 	return null;
 };
 
-export const isCorrectAnswer = (normalized: string, problem: Pick<ProblemSolvingProblem, 'answers' | 'normalizer'>) => (
-	problem.answers.some((answer) => normalizeAnswer(answer, problem.normalizer) === normalized)
-);
+/** Lowercase hex SHA-256 digest of the UTF-8 encoding of `input` */
+export const sha256Hex = async (input: string) => {
+	const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(input));
+	return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, '0')).join('');
+};
+
+/**
+ * Whether the normalized answer matches one of the answers of the problem.
+ * `answerHashes` are compared with the SHA-256 digest of the normalized answer, so they must be digests of normalized answers.
+ */
+export const isCorrectAnswer = async (normalized: string, problem: Pick<ProblemSolvingProblem, 'answers' | 'answerHashes' | 'normalizer'>) => {
+	if ((problem.answers ?? []).some((answer) => normalizeAnswer(answer, problem.normalizer) === normalized)) {
+		return true;
+	}
+	if ((problem.answerHashes ?? []).length === 0) {
+		return false;
+	}
+	const hash = await sha256Hex(normalized);
+	return (problem.answerHashes ?? []).some((answerHash) => answerHash.toLowerCase() === hash);
+};
 
 export interface ScoringSubmission {
 	problemId: string,

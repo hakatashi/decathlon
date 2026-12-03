@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, validateAnswer} from '../../lib/problemSolving.js';
+import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, sha256Hex, validateAnswer} from '../../lib/problemSolving.js';
 import type {ProblemSolvingConfiguration} from '../../src/lib/schema.js';
 
 test('normalizers', () => {
@@ -23,11 +23,23 @@ test('validators', () => {
 	expect(validateAnswer('abd', {type: 'sorted-chars-match', target: 'abc'})).not.toBeNull();
 });
 
-test('isCorrectAnswer normalizes both sides', () => {
+test('isCorrectAnswer normalizes both sides', async () => {
 	const problem = {answers: ['ねこ', 'Cat'], normalizer: 'loose' as const};
-	expect(isCorrectAnswer(normalizeAnswer('ネコ', 'loose'), problem)).toBe(true);
-	expect(isCorrectAnswer(normalizeAnswer('ＣＡＴ', 'loose'), problem)).toBe(true);
-	expect(isCorrectAnswer(normalizeAnswer('いぬ', 'loose'), problem)).toBe(false);
+	expect(await isCorrectAnswer(normalizeAnswer('ネコ', 'loose'), problem)).toBe(true);
+	expect(await isCorrectAnswer(normalizeAnswer('ＣＡＴ', 'loose'), problem)).toBe(true);
+	expect(await isCorrectAnswer(normalizeAnswer('いぬ', 'loose'), problem)).toBe(false);
+});
+
+test('sha256Hex', async () => {
+	expect(await sha256Hex('abc')).toBe('ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad');
+});
+
+test('isCorrectAnswer compares answerHashes with the hash of the normalized answer', async () => {
+	const problem = {answerHashes: [await sha256Hex('TSGCTF{flag}')], normalizer: 'trim' as const};
+	expect(await isCorrectAnswer(normalizeAnswer('  TSGCTF{flag} ', 'trim'), problem)).toBe(true);
+	expect(await isCorrectAnswer(normalizeAnswer('TSGCTF{FLAG}', 'trim'), problem)).toBe(false);
+	expect(await isCorrectAnswer(normalizeAnswer('TSGCTF{flag}', 'trim'), {answerHashes: [problem.answerHashes[0].toUpperCase()]})).toBe(true);
+	expect(await isCorrectAnswer('anything', {})).toBe(false);
 });
 
 const config: ProblemSolvingConfiguration = {
