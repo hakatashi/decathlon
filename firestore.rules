@@ -107,6 +107,35 @@ service cloud.firestore {
                       && request.resource.data.startedAt == request.time;
       }
 
+      // tahoiya: meanings invented by participants. Readable only by the author (and game admins) so that the decoys
+      // cannot be told from the true meaning. Editable until `configuration.registrationEndAt`, even before `publishAt`.
+      // The guessing phase (tahoiyaGuesses, tahoiyaState) is handled by Cloud Functions only.
+      function isTahoiyaGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/tahoiya;
+      }
+
+      function isTahoiyaRegistrationOpen() {
+        return isTahoiyaGame() && request.time < gameData().configuration.registrationEndAt;
+      }
+
+      match /tahoiyaMeanings/{meaningId} {
+        allow read: if request.auth != null && (resource.data.userId == request.auth.uid || isAdmin());
+        allow create, update: if request.auth != null
+                              && isTahoiyaRegistrationOpen()
+                              && request.resource.data.keys().hasOnly(['userId', 'wordId', 'meaning', 'updatedAt'])
+                              && request.resource.data.keys().hasAll(['userId', 'wordId', 'meaning', 'updatedAt'])
+                              && request.resource.data.userId == request.auth.uid
+                              && request.resource.data.wordId is string
+                              && meaningId == request.auth.uid + '_' + request.resource.data.wordId
+                              && request.resource.data.meaning is string
+                              && request.resource.data.meaning.size() > 0
+                              && request.resource.data.meaning.size() <= 200
+                              && request.resource.data.updatedAt == request.time;
+        allow delete: if request.auth != null
+                      && isTahoiyaRegistrationOpen()
+                      && resource.data.userId == request.auth.uid;
+      }
+
       // Snapshot of `scores` taken by the `freezeAdventWeeks` function. Written only by the Admin SDK.
       match /frozenScores/{userId} {
         allow read;

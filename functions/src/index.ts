@@ -17,6 +17,7 @@ import {updateAthlonRankings, updatePromptEngineeringScores} from './scores.js';
 export * from './advent.js';
 export * from './submissions.js';
 export * from './executions.js';
+export * from './tahoiya.js';
 
 const SLACK_TOKEN = defineString('SLACK_TOKEN');
 

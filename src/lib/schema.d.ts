@@ -539,6 +539,111 @@ export interface AtcoderVirtualParticipation extends DocumentData {
 	startedAt: Timestamp,
 }
 
+/** A word of `gameRules/tahoiya`. Only the reading is public; the answer is in `TahoiyaSecretWord`. */
+export interface TahoiyaWord {
+	id: string,
+
+	/** Reading of the word in hiragana, shown to the participants (e.g. 'たほいや') */
+	ruby: string,
+}
+
+/** `gameRules/tahoiya`: participants invent dictionary-style meanings of words and then guess the true ones */
+export interface TahoiyaConfiguration {
+	enabled?: boolean,
+
+	/** End of the registration phase. The guessing phase starts at this time. Registration is open from before `publishAt` */
+	registrationEndAt: Timestamp,
+
+	/** Maximum number of decoy meanings shown with the true one. Defaults to 5 */
+	maxDecoys?: number,
+	words: TahoiyaWord[],
+}
+
+/** The answer of a tahoiya word, stored in `games/{gameId}/secrets/tahoiya` (not readable from clients) */
+export interface TahoiyaSecretWord {
+
+	/** Same as `TahoiyaWord.id` */
+	id: string,
+
+	/** Usual notation of the word (e.g. 'たほい屋') */
+	word: string,
+
+	/** The true meaning in the dictionary */
+	meaning: string,
+
+	/** Name of the dictionary (e.g. '日本国語大辞典') */
+	source: string,
+	sourceUrl?: string,
+}
+
+export interface TahoiyaSecret extends DocumentData {
+	words: TahoiyaSecretWord[],
+}
+
+/** Stored at games/{gameId}/tahoiyaMeanings/{userId}_{wordId}. A meaning invented by a participant; readable only by its author. */
+export interface TahoiyaMeaning extends DocumentData {
+	userId: string,
+	wordId: string,
+	meaning: string,
+	updatedAt: Timestamp,
+}
+
+/** A choice of a tahoiya question. `userId` is null for the true meaning */
+export interface TahoiyaChoice {
+	text: string,
+	userId: string | null,
+}
+
+/** Stored at games/{gameId}/tahoiyaGuesses/{userId}. Written only by Cloud Functions (not readable from clients). */
+export interface TahoiyaGuess extends DocumentData {
+	userId: string,
+	questions: {
+		wordId: string,
+		choices: TahoiyaChoice[],
+	}[],
+
+	/** Index of the chosen choice for each question, or null before answering */
+	answers: number[] | null,
+	correctCount: number | null,
+	createdAt: Timestamp,
+	answeredAt: Timestamp | null,
+}
+
+/**
+ * Stored at games/{gameId}/tahoiyaState/state. Written only by Cloud Functions.
+ * `exposures` counts how many times each meaning (keyed by the id of `TahoiyaMeaning`) has been shown as a decoy,
+ * `correctCounts` and `pickedCounts` count correct answers and picks of the user's meanings by others (keyed by user ID).
+ */
+export interface TahoiyaState extends DocumentData {
+	exposures: Record<string, number>,
+	correctCounts: Record<string, number>,
+	pickedCounts: Record<string, number>,
+}
+
+/** Response of the `getTahoiyaGuess` and `submitTahoiyaGuess` callable functions */
+export type TahoiyaGuessView = {
+	status: 'answering',
+	questions: {
+		wordId: string,
+		ruby: string,
+		choices: string[],
+	}[],
+} | {
+	status: 'answered',
+	correctCount: number,
+	pickedCount: number,
+	results: {
+		wordId: string,
+		ruby: string,
+		word: string,
+		meaning: string,
+		source: string,
+		sourceUrl: string | null,
+		answer: number,
+		choices: TahoiyaChoice[],
+	}[],
+};
+
 /** Stored at games/{gameId}/submissions/{submissionId} (`gameRules/problem-solving`). Judged by the client. */
 export interface ProblemSolvingSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,
@@ -684,6 +789,7 @@ type Configuration =
 	ListeningMathConfiguration |
 	ProblemSolvingConfiguration |
 	AtcoderVirtualConfiguration |
+	TahoiyaConfiguration |
 	CnnReversingConfiguration |
 	SqlConfiguration |
 	EsolangConfiguration;
