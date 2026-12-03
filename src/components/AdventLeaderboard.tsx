@@ -8,6 +8,7 @@ import {createMemo, createSignal, For, JSX, onCleanup, Show} from 'solid-js';
 import styles from './AdventLeaderboard.module.css';
 import Doc from './Doc';
 import Username from './Username';
+import {getWeekChampions} from '~/../lib/advent';
 import type {Athlon, AthlonWeek, Game, GameRule, RankingEntry, ReferenceRecord} from '~/lib/schema';
 
 const DAY = 24 * 60 * 60 * 1000;
@@ -200,12 +201,7 @@ const AdventLeaderboard = (props: Props) => {
 
 	const realCount = createMemo(() => rows().filter((entry) => !entry.referenceRecordId).length);
 
-	const champion = (week: AthlonWeek) => {
-		const entries = weekRanking(week.index).filter((entry) => !entry.referenceRecordId && entry.point > 0);
-		const topPoint = Math.max(0, ...entries.map((entry) => entry.point));
-		const tops = entries.filter((entry) => entry.point === topPoint);
-		return {tops, point: topPoint};
-	};
+	const champion = (week: AthlonWeek) => getWeekChampions(weekRanking(week.index));
 
 	const noteOf = (): string => {
 		if (mode() === 0) {
