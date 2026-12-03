@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {getAdventWeekStatus, getSubmissionRevealTime, getWeekChampions, isSubmissionWithinParticipation} from '../../lib/advent.js';
+import {getAdventWeekStatus, getPostFreezeScores, getSubmissionRevealTime, getWeekChampions, isSubmissionWithinParticipation} from '../../lib/advent.js';
 import type {Athlon, AthlonWeek, Game, GameParticipation, RankingEntry} from '../../src/lib/schema.js';
 
 const at = (millis: number) => ({toMillis: () => millis});
@@ -40,4 +40,12 @@ test('week champions are the tied top users, excluding reference records and zer
 	expect(champions.point).toBe(300);
 	expect(champions.tops.map((top) => top.userId)).toEqual(['a', 'b']);
 	expect(getWeekChampions([entry('a', 0)]).tops).toEqual([]);
+});
+
+test('scores created or updated after the freeze are told apart from the frozen ones', () => {
+	const frozen = [{user: 'a', rawScore: 10, tiebreakScore: 1}, {user: 'b', rawScore: 20, tiebreakScore: 2}];
+	const live = [{user: 'a', rawScore: 8, tiebreakScore: 1}, {user: 'b', rawScore: 20, tiebreakScore: 5}, {user: 'c', rawScore: 1, tiebreakScore: 3}];
+	expect(getPostFreezeScores('diff', live, frozen).map(({user}) => user)).toEqual(['a', 'b', 'c']);
+	// The raw score of codegolf changes with others' submissions
+	expect(getPostFreezeScores('codegolf', live, frozen).map(({user}) => user)).toEqual(['b', 'c']);
 });

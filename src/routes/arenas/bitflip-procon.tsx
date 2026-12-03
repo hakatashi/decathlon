@@ -10,9 +10,11 @@ import {setArenaTitle, setHeaderText, useUser} from '../arenas';
 import styles from './bitflip-procon.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {countBitflips} from '~/../lib/bitflip';
+import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
@@ -623,25 +625,31 @@ const RankingTab = () => {
 					</TableRow>
 				</TableHead>
 				<TableBody>
-					<Collection data={rankingDocs}>
-						{(ranking, i) => {
-							const userData = user();
-							const isMe = userData?.uid === ranking.userId;
+					<ArenaRankingRows gameId={String(gameId)} data={rankingDocs} columns={4}>
+						{(row) => {
+							const isMe = () => user()?.uid === row.userId;
 
 							return (
-								<TableRow sx={isMe ? {backgroundColor: blue[50]} : {}}>
-									<TableCell>{i() + 1}</TableCell>
-									<TableCell><Username userId={ranking.userId}/></TableCell>
-									<TableCell align="right"><strong>{ranking.score}</strong></TableCell>
+								<TableRow sx={isMe() ? {backgroundColor: blue[50]} : {}}>
+									<TableCell>{row.rank ?? '—'}</TableCell>
+									<TableCell>
+										<Stack direction="row" alignItems="center" gap={1}>
+											<Username userId={row.userId}/>
+											<Show when={row.rank === null}>
+												<PostFreezeChip/>
+											</Show>
+										</Stack>
+									</TableCell>
+									<TableCell align="right"><strong>{row.ranking?.score ?? Math.round(1 / (row.frozenScore?.rawScore ?? 1))}</strong></TableCell>
 									<TableCell align="right">
 										<Box component="span" sx={{display: 'inline-box', whiteSpace: 'pre'}}>
-											{dayjs(ranking.createdAt.toDate()).format('YYYY-MM-DD HH:mm:ss')}
+											{dayjs(row.ranking?.createdAt.toDate() ?? row.frozenScore?.tiebreakScore).format('YYYY-MM-DD HH:mm:ss')}
 										</Box>
 									</TableCell>
 								</TableRow>
 							);
 						}}
-					</Collection>
+					</ArenaRankingRows>
 				</TableBody>
 			</Table>
 		</TableContainer>
