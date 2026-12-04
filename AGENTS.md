@@ -69,6 +69,9 @@ Admins can record reference scores (e.g. AI agent benchmarks) for each athlon. `
 ### User Pages
 `/users` lists all users sorted by `participationCount` (number of athlons participated in). `/users/{userId}` shows a user profile with summary stats and per-athlon results. The `description` field on `User` is editable from the settings page. `participationCount` is a computed field updated automatically by the `onRankingWritten` Cloud Function — do not set it manually.
 
+### Records After the Freeze
+Once `athlon.weeks[i].frozen` is set, the per-game leaderboard and the in-arena rankings (codegolf, diff, bitflip, esolang and the problem-solving scoreboard) rank the records in `games/{gameId}/frozenScores`. Live scores which are missing from the snapshot or differ from it are listed below with a "凍結後" chip, without a rank or point (`getPostFreezeScores` in `lib/advent.ts`, `useFrozenRecords`). Codegolf compares only `tiebreakScore`, since its `rawScore` is relative and changes with others' submissions. The arena `ranking` documents are not snapshotted, so some columns of an official record replaced after the freeze are shown as "—".
+
 ### Game Admin Preview
 `Game.admins` is an array of user IDs who can preview and interact with a game even when the game is not yet published (enabled=false). Used in the esolang and quantum-computing arenas. A warning banner is shown when a user is viewing in admin-preview mode.
 

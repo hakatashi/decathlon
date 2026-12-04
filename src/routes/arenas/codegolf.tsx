@@ -11,9 +11,11 @@ import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Swi
 import {setArenaTitle, useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import {isGamePublished} from '~/../lib/advent';
+import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {codegolfLanguageAllowList} from '~/lib/const';
@@ -439,6 +441,9 @@ const RankingTab = () => {
 	const rankingRef = collection(db, `games/${gameId}/ranking`) as CollectionReference<CodegolfRanking>;
 	const rankingDocs = useFirestore(query(rankingRef, orderBy('score', 'desc'), orderBy('updatedAt', 'asc')));
 
+	const languages = () => (gameData.data?.configuration as CodegolfConfiguration | undefined)?.languages ?? [];
+	const languageCount = () => languages().length;
+
 	return (
 		<TableContainer component={Paper}>
 			<Table>
@@ -459,29 +464,52 @@ const RankingTab = () => {
 					</TableRow>
 				</TableHead>
 				<TableBody>
-					<Collection data={rankingDocs}>
-						{(ranking, i) => {
-							const userData = user();
-							const isMe = userData?.uid === ranking.userId;
+					<ArenaRankingRows gameId={String(gameId)} data={rankingDocs} columns={languageCount() + 3}>
+						{(row) => {
+							const isMe = () => user()?.uid === row.userId;
 
 							return (
-								<TableRow sx={isMe ? {backgroundColor: blue[50]} : {}}>
-									<TableCell>{i() + 1}</TableCell>
-									<TableCell><Username userId={ranking.userId}/></TableCell>
-									<For each={ranking.languages}>
-										{(language) => (
-											<TableCell>
-												<Show when={language.hasScore}>
-													<strong>{language.size}</strong>B ({floor(language.score, 2).toFixed(2)})
-												</Show>
-											</TableCell>
+								<TableRow sx={isMe() ? {backgroundColor: blue[50]} : {}}>
+									<TableCell>{row.rank ?? '—'}</TableCell>
+									<TableCell>
+										<Stack direction="row" alignItems="center" gap={1}>
+											<Username userId={row.userId}/>
+											<Show when={row.rank === null}>
+												<PostFreezeChip/>
+											</Show>
+										</Stack>
+									</TableCell>
+									<Show
+										when={row.ranking}
+										fallback={
+											<For each={languages()}>
+												{() => <TableCell>—</TableCell>}
+											</For>
+										}
+									>
+										{(ranking) => (
+											<For each={ranking().languages}>
+												{(language) => (
+													<TableCell>
+														<Show when={language.hasScore}>
+															<strong>{language.size}</strong>B
+															{/* Points per language change with others' submissions, so they are hidden once frozen */}
+															<Show when={!row.isFrozenWeek}> ({floor(language.score, 2).toFixed(2)})</Show>
+														</Show>
+													</TableCell>
+												)}
+											</For>
 										)}
-									</For>
-									<TableCell align="right"><strong>{floor(ranking.score, 2).toFixed(2)}</strong></TableCell>
+									</Show>
+									<TableCell align="right">
+										<Show when={row.rank !== null} fallback="—">
+											<strong>{floor(row.frozenScore?.rawScore ?? row.ranking?.score ?? 0, 2).toFixed(2)}</strong>
+										</Show>
+									</TableCell>
 								</TableRow>
 							);
 						}}
-					</Collection>
+					</ArenaRankingRows>
 				</TableBody>
 			</Table>
 		</TableContainer>

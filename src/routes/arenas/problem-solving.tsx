@@ -13,9 +13,11 @@ import type {ProblemResult} from '~/../lib/problemSolving';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
+import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {Game, GameParticipation, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
+import useFrozenRecords from '~/lib/useFrozenRecords';
 import useParticipation from '~/lib/useParticipation';
 
 const formatDuration = (totalSeconds: number) => {
@@ -203,7 +205,16 @@ const Scoreboard = (props: {game: Game, gameId: string}) => {
 	const hintsData = useFirestore(collection(db, 'games', props.gameId, 'hintOpenings') as CollectionReference<ProblemSolvingHintOpening>);
 	const participationsData = useFirestore(collection(db, 'games', props.gameId, 'participations') as CollectionReference<WithId<GameParticipation>>);
 
+	const frozenRecords = useFrozenRecords(props.gameId);
+
 	const standings = createMemo(() => {
+		const frozen = frozenRecords();
+		if (frozen === undefined) {
+			return [];
+		}
+		const freezeAt = frozen?.week.freezeAt.toMillis() ?? null;
+		const frozenByUser = new Map((frozen?.frozenScores ?? []).map((score) => [score.user, score]));
+		const postFreezeUsers = new Set((frozen?.postFreezeScores ?? []).map((score) => score.user));
 		const participations = participationsData.data ?? [];
 		const submissions = submissionsData.data ?? [];
 		const hints = hintsData.data ?? [];
@@ -217,9 +228,9 @@ const Scoreboard = (props: {game: Game, gameId: string}) => {
 				return [];
 			}
 			const startedAt = participation.startedAt.toMillis();
-			const score = calculateProblemSolvingScore(config(), {
+			const calculateUntil = (until: number | null) => calculateProblemSolvingScore(config(), {
 				startedAt,
-				deadline,
+				deadline: until,
 				submissions: submissions
 					.filter((submission) => submission.userId === participation.id && submission.createdAt)
 					.map((submission) => ({problemId: submission.problemId, status: submission.status, at: submission.createdAt.toMillis()})),
@@ -227,17 +238,33 @@ const Scoreboard = (props: {game: Game, gameId: string}) => {
 					.filter((opening) => opening.userId === participation.id && opening.openedAt)
 					.map((opening) => ({problemId: opening.problemId, hintId: opening.hintId, at: opening.openedAt.toMillis()})),
 			});
-			return [{userId: participation.id, startedAt, score}];
+			const row = {userId: participation.id, startedAt, score: calculateUntil(deadline), isPostFreeze: false};
+			if (freezeAt === null) {
+				return [row];
+			}
+			const frozenScore = frozenByUser.get(participation.id);
+			const endedAt = participation.finishedAt?.toMillis() ?? deadline;
+			// A run without any solved problem has no score document, so it is judged by the time it ended
+			const isPostFreeze = postFreezeUsers.has(participation.id) ||
+				(!frozenScore && row.score.results.size === 0 && endedAt !== null && endedAt > freezeAt);
+			const postFreezeRows = isPostFreeze ? [{...row, isPostFreeze}] : [];
+			if (!frozenScore) {
+				return isPostFreeze ? postFreezeRows : [row];
+			}
+			const {results} = calculateUntil(Math.min(deadline ?? freezeAt, freezeAt));
+			const officialRow = {...row, score: {rawScore: frozenScore.rawScore, tiebreakScore: frozenScore.tiebreakScore, results}};
+			return [officialRow, ...postFreezeRows];
 		});
 
-		rows.sort((a, b) => b.score.rawScore - a.score.rawScore || a.score.tiebreakScore - b.score.tiebreakScore);
+		rows.sort((a, b) => Number(a.isPostFreeze) - Number(b.isPostFreeze) ||
+			b.score.rawScore - a.score.rawScore || a.score.tiebreakScore - b.score.tiebreakScore);
 		let previousRank = 0;
 		return rows.map((row, index) => {
 			const previous = rows[index - 1];
 			const isTie = previous && previous.score.rawScore === row.score.rawScore && previous.score.tiebreakScore === row.score.tiebreakScore;
 			const rank = isTie ? previousRank : index;
 			previousRank = rank;
-			return {...row, rank: rank + 1, wrongPenalty};
+			return {...row, rank: row.isPostFreeze ? null : rank + 1, wrongPenalty};
 		});
 	});
 
@@ -260,8 +287,15 @@ const Scoreboard = (props: {game: Game, gameId: string}) => {
 						<For each={standings()}>
 							{(row) => (
 								<TableRow>
-									<TableCell>{row.rank}</TableCell>
-									<TableCell><Username userId={row.userId}/></TableCell>
+									<TableCell>{row.rank ?? '—'}</TableCell>
+									<TableCell>
+										<Stack direction="row" alignItems="center" gap={1}>
+											<Username userId={row.userId}/>
+											<Show when={row.isPostFreeze}>
+												<PostFreezeChip/>
+											</Show>
+										</Stack>
+									</TableCell>
 									<TableCell align="right">
 										<strong>{row.score.rawScore}</strong>
 										<Show when={row.score.results.size > 0}>

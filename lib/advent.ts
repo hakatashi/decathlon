@@ -1,4 +1,4 @@
-import type {Athlon, AthlonWeek, Game, GameParticipation, RankingEntry} from '~/lib/schema.js';
+import type {Athlon, AthlonWeek, Game, GameParticipation, RankingEntry, Score} from '~/lib/schema.js';
 
 interface TimestampLike {
 	toMillis: () => number,
@@ -39,6 +39,28 @@ export const getAdventWeekStatus = (week: AthlonWeek, now: number): AdventWeekSt
 	}
 	return (week.startAt as TimestampLike).toMillis() <= now ? 'running' : 'upcoming';
 };
+
+type ScoreRecord = Pick<Score, 'user' | 'rawScore' | 'tiebreakScore'>;
+
+/**
+ * Returns the live scores which were created or updated after the freeze, i.e. those that are not in the snapshot or differ from it.
+ * The raw score of codegolf is relative to the shortest code, so other participants' submissions change it.
+ * Only the tiebreak score (the time of the participant's latest shortest submission) tells whether their own record changed.
+ */
+export const getPostFreezeScores = <T extends ScoreRecord>(ruleId: string, liveScores: T[], frozenScores: ScoreRecord[]) => {
+	const frozenByUser = new Map(frozenScores.map((score) => [score.user, score]));
+	return liveScores.filter((score) => {
+		const frozen = frozenByUser.get(score.user);
+		return !frozen ||
+			frozen.tiebreakScore !== score.tiebreakScore ||
+			(ruleId !== 'codegolf' && frozen.rawScore !== score.rawScore);
+	});
+};
+
+/** Sorts scores from the best one: higher raw score first, then the tiebreak score in the order of the game. */
+export const sortScoreRecords = <T extends ScoreRecord>(scores: T[], tiebreakOrder: Game['tiebreakOrder']) => [...scores].sort(
+	(a, b) => b.rawScore - a.rawScore || (a.tiebreakScore - b.tiebreakScore) * (tiebreakOrder === 'asc' ? 1 : -1),
+);
 
 /**
  * Returns the top entries of a weekly ranking and their point. Reference records and zero points are excluded.

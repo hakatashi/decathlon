@@ -58,9 +58,11 @@ import {
 import {setArenaTitle, useUser} from '../arenas';
 import styles from './esolang.module.css';
 import {isGamePublished} from '~/../lib/advent';
+import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {
@@ -782,20 +784,27 @@ const RankingTab = () => {
 					</TableRow>
 				</TableHead>
 				<TableBody>
-					<Collection data={rankingDocs}>
-						{(ranking, i) => {
-							const userData = user();
-							const isMe = userData?.uid === ranking.userId;
+					<ArenaRankingRows gameId={String(gameId)} data={rankingDocs} columns={4}>
+						{(row) => {
+							const isMe = () => user()?.uid === row.userId;
+
 							return (
-								<TableRow sx={isMe ? {backgroundColor: blue[50]} : {}}>
-									<TableCell>{i() + 1}</TableCell>
-									<TableCell><Username userId={ranking.userId}/></TableCell>
-									<TableCell align="right">{ranking.acquiredCells.length}</TableCell>
-									<TableCell align="right"><strong>{floor(ranking.score, 2).toFixed(2)}</strong></TableCell>
+								<TableRow sx={isMe() ? {backgroundColor: blue[50]} : {}}>
+									<TableCell>{row.rank ?? '—'}</TableCell>
+									<TableCell>
+										<Stack direction="row" alignItems="center" gap={1}>
+											<Username userId={row.userId}/>
+											<Show when={row.rank === null}>
+												<PostFreezeChip/>
+											</Show>
+										</Stack>
+									</TableCell>
+									<TableCell align="right">{row.ranking?.acquiredCells.length ?? '—'}</TableCell>
+									<TableCell align="right"><strong>{floor(row.frozenScore?.rawScore ?? row.ranking?.score ?? 0, 2).toFixed(2)}</strong></TableCell>
 								</TableRow>
 							);
 						}}
-					</Collection>
+					</ArenaRankingRows>
 				</TableBody>
 			</Table>
 		</TableContainer>

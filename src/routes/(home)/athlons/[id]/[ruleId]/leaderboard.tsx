@@ -1,18 +1,21 @@
 import {A, useParams} from '@solidjs/router';
-import {Typography, Container, Breadcrumbs, Link, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody, Stack, Chip} from '@suid/material';
+import {Alert, Typography, Container, Breadcrumbs, Link, TableContainer, Paper, Table, TableHead, TableRow, TableCell, TableBody, Stack, Chip} from '@suid/material';
 import {blue, grey} from '@suid/material/colors';
 import {getAuth} from 'firebase/auth';
 import {collection, CollectionReference, getFirestore} from 'firebase/firestore';
 import {floor} from 'remeda';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createMemo, For, Show} from 'solid-js';
+import {sortScoreRecords} from '~/../lib/advent';
 import {calculateGameRanking} from '~/../lib/scores';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import PageTitle from '~/components/PageTitle';
+import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import type {RankingEntry, ReferenceRecord, Score} from '~/lib/schema';
 import useAthlon from '~/lib/useAthlon';
+import useFrozenRecords from '~/lib/useFrozenRecords';
 import useGameBySlug from '~/lib/useGameBySlug';
 
 const Leaderboard = () => {
@@ -89,8 +92,33 @@ const Leaderboard = () => {
 							collection(db, 'games', game.id, 'scores') as CollectionReference<Score>,
 						);
 
+						const frozenRecords = useFrozenRecords(game.id);
+						// The scores which are ranked and get points. Undefined while loading.
+						const officialScores = createMemo(() => {
+							const records = frozenRecords();
+							if (records === undefined) {
+								return undefined;
+							}
+							return records === null ? scoresData.data : records.frozenScores;
+						});
+						const postFreezeScores = createMemo(() => sortScoreRecords(
+							(frozenRecords()?.postFreezeScores ?? []).filter((score) => !game.authors.includes(score.user)),
+							game.tiebreakOrder,
+						));
+						const hasDecimalRawScore = createMemo(() => (
+							[...officialScores() ?? [], ...postFreezeScores()].some((score) => !Number.isInteger(score.rawScore))
+						));
+						const formatRawScore = (rawScore: number) => (hasDecimalRawScore() ? floor(rawScore, 2).toFixed(2) : rawScore);
+
 						return (
 							<>
+								<Show when={frozenRecords()}>
+									{(records) => (
+										<Alert severity="info" sx={{mb: 2}}>
+											{records().week.label}は凍結済みです。凍結後に参加または更新した記録は「凍結後」と表示し、順位と得点は付きません。
+										</Alert>
+									)}
+								</Show>
 								<Typography variant="body2"><strong>作問者ボーナス</strong> ランキング上位{game.adminBonus.count}名の平均点</Typography>
 								<TableContainer component={Paper}>
 									<Table>
@@ -104,10 +132,9 @@ const Leaderboard = () => {
 											</TableRow>
 										</TableHead>
 										<TableBody>
-											<Show when={scoresData.data} keyed>
+											<Show when={officialScores()} keyed>
 												{(scores) => {
 													const rankedScores = calculateGameRanking(game, scores);
-													const hasDecimalRawScore = scores.some((score) => !Number.isInteger(score.rawScore));
 
 													const isGameEnded = createMemo(() => {
 														if (!game.endAt) {
@@ -155,7 +182,7 @@ const Leaderboard = () => {
 																			</TableCell>
 																			<TableCell align="right">
 																				<Show when={!score.isAuthor}>
-																					{hasDecimalRawScore ? floor(score.rawScore, 2).toFixed(2) : score.rawScore}
+																					{formatRawScore(score.rawScore)}
 																				</Show>
 																			</TableCell>
 																			<TableCell align="right">
@@ -202,6 +229,24 @@ const Leaderboard = () => {
 																				{floor(gameEntry?.point ?? 0, 2).toFixed(2)}
 																			</strong>
 																		</TableCell>
+																	</TableRow>
+																)}
+															</For>
+															<For each={postFreezeScores()}>
+																{(score) => (
+																	<TableRow
+																		sx={authState?.data?.uid === score.user ? {backgroundColor: blue[50]} : {}}
+																	>
+																		<TableCell>—</TableCell>
+																		<TableCell>
+																			<Stack direction="row" alignItems="center" gap={1}>
+																				<Username userId={score.user}/>
+																				<PostFreezeChip/>
+																			</Stack>
+																		</TableCell>
+																		<TableCell align="right">{formatRawScore(score.rawScore)}</TableCell>
+																		<TableCell align="right">{score.tiebreakScore}</TableCell>
+																		<TableCell align="right">—</TableCell>
 																	</TableRow>
 																)}
 															</For>
