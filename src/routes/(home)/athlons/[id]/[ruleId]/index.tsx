@@ -344,6 +344,11 @@ const AthlonGame = () => {
 		return Boolean(uid) && (gameData.data?.[0]?.admins?.includes(uid as string) ?? false);
 	});
 
+	// tahoiya: the registration phase starts before `publishAt`, so the arena can be opened beforehand
+	const isLinkDisabled = (game: Game) => (
+		Boolean(game.publishAt) && !isGamePublished(game, Date.now()) && game.rule.path !== 'gameRules/tahoiya'
+	);
+
 	// The run cannot be started before `publishAt`, except by game admins
 	const canShowParticipationGate = (game: Game) => !game.publishAt || isGamePublished(game, now()) || isGameAdmin();
 
@@ -465,7 +470,7 @@ const AthlonGame = () => {
 																target="_blank"
 																rel="noopener noreferer"
 																href={link.url}
-																disabled={Boolean(game.publishAt) && !isGamePublished(game, Date.now())}
+																disabled={isLinkDisabled(game)}
 															>
 																{link.label}
 															</Button>
