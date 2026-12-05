@@ -22,14 +22,14 @@ import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {Athlon, ControlContestConfiguration, ControlContestRanking, ControlContestSubmission, ControlContestSubmissionTrace, Game, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 
+// Used only when the game does not configure `defaultCode`. The input format depends on the problem.
 const DEFAULT_CODE = `
 import sys
 
-n, dt, u_max, target = map(float, input().split())
-for _ in range(int(n)):
-    k, x, v = map(float, sys.stdin.readline().split())
-    u = 3.0 * (target - x) - 2.5 * v
-    print(max(-u_max, min(u_max, u)), flush=True)
+header = input().split()
+for line in sys.stdin:
+    observation = line.split()
+    print(0, flush=True)
 `.trim();
 
 // Must be the same as the limit in firestore.rules

@@ -1,4 +1,4 @@
-import type {ControlContestSecret, ControlContestTestcaseResult, ControlTraceCase, ControlTraceFile, ControlTraceRow, ExecutionResultItem} from '~/lib/schema.js';
+import type {ControlContestSecret, ControlContestTestcaseResult, ControlTraceCase, ControlTraceFile, ControlTraceKind, ControlTraceRow, ExecutionResultItem} from '~/lib/schema.js';
 
 type ControlContestTestcase = ControlContestSecret['testcases'][number];
 
@@ -127,28 +127,35 @@ export const summarizeControlContestResults = (testcases: ControlContestTestcase
 	};
 };
 
-const ROW_KEYS = ['t', 'x', 'v', 'yx', 'yv', 'u', 'applied', 'd', 'friction'] as const;
+/** Variables of each kind of system: all the variables, the required ones, and the one which is the position */
+const TRACE_KINDS: Record<ControlTraceKind, {keys: string[], required: string[], position: string}> = {
+	cart: {keys: ['x', 'v', 'yx', 'yv', 'u', 'applied', 'd', 'friction'], required: ['x', 'v', 'u'], position: 'x'},
+	tank: {keys: ['h', 'y', 'u', 'out'], required: ['h', 'u'], position: 'h'},
+};
 const MAX_ROWS = 100000;
 
 const isFiniteNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
 
-const parseRow = (value: unknown): ControlTraceRow | null => {
+const isTraceKind = (value: unknown): value is ControlTraceKind => typeof value === 'string' && Object.keys(TRACE_KINDS).includes(value);
+
+const parseRow = (value: unknown, kind: ControlTraceKind): ControlTraceRow | null => {
 	if (typeof value !== 'object' || value === null) {
 		return null;
 	}
 	const row = value as Record<string, unknown>;
-	if (!isFiniteNumber(row.t) || !isFiniteNumber(row.x) || !isFiniteNumber(row.v) || !isFiniteNumber(row.u)) {
+	const {keys, required} = TRACE_KINDS[kind];
+	if (!isFiniteNumber(row.t) || required.some((key) => !isFiniteNumber(row[key]))) {
 		return null;
 	}
-	const parsed = {} as ControlTraceRow;
-	for (const key of ROW_KEYS) {
+	const parsed: ControlTraceRow = {t: row.t};
+	for (const key of keys) {
 		const item = row[key];
 		parsed[key] = isFiniteNumber(item) ? item : Number.NaN;
 	}
 	return parsed;
 };
 
-const parseRows = (data: Record<string, unknown>): ControlTraceRow[] | null => {
+const parseRows = (data: Record<string, unknown>, kind: ControlTraceKind): ControlTraceRow[] | null => {
 	if (
 		!isFiniteNumber(data.dt) || data.dt <= 0 ||
 		!isFiniteNumber(data.n) || data.n <= 0 || data.n > MAX_ROWS ||
@@ -158,7 +165,7 @@ const parseRows = (data: Record<string, unknown>): ControlTraceRow[] | null => {
 	}
 	const rows: ControlTraceRow[] = [];
 	for (const item of data.rows) {
-		const row = parseRow(item);
+		const row = parseRow(item, kind);
 		if (row === null) {
 			return null;
 		}
@@ -179,13 +186,19 @@ const parseCosts = (value: unknown) => {
 	return costs;
 };
 
-const parseFinal = (value: unknown, rows: ControlTraceRow[], dt: number) => {
-	const final = value as Record<string, unknown> | undefined;
-	if (final && isFiniteNumber(final.x) && isFiniteNumber(final.v) && isFiniteNumber(final.t)) {
-		return {t: final.t, x: final.x, v: final.v};
-	}
+const parseFinal = (value: unknown, rows: ControlTraceRow[], {dt, kind}: {dt: number, kind: ControlTraceKind}) => {
+	const data = (typeof value === 'object' && value !== null ? value : {}) as Record<string, unknown>;
 	const last = rows.at(-1);
-	return {t: rows.length * dt, x: last?.x ?? 0, v: last?.v ?? 0};
+	const final: ControlTraceCase['final'] = {t: isFiniteNumber(data.t) ? data.t : rows.length * dt};
+	for (const key of TRACE_KINDS[kind].required) {
+		const item = data[key];
+		if (isFiniteNumber(item)) {
+			final[key] = item;
+		} else if (last && key !== 'u') {
+			final[key] = last[key];
+		}
+	}
+	return final;
 };
 
 const getMaxAbs = (values: number[]) => Math.max(1, ...values.map((value) => Math.abs(value)));
@@ -195,13 +208,20 @@ const parseCase = (value: unknown): ControlTraceCase | null => {
 		return null;
 	}
 	const data = value as Record<string, unknown>;
-	const rows = parseRows(data);
+	// Files without `kind` are of the cart, which is the first kind supported
+	const kind = data.kind ?? 'cart';
+	if (!isTraceKind(kind)) {
+		return null;
+	}
+	const rows = parseRows(data, kind);
 	if (typeof data.id !== 'string' || !isFiniteNumber(data.score) || rows === null) {
 		return null;
 	}
 	const dt = data.dt as number;
 	const costs = parseCosts(data.costs);
+	const {position} = TRACE_KINDS[kind];
 	return {
+		kind,
 		id: data.id,
 		...(typeof data.label === 'string' ? {label: data.label} : {}),
 		score: data.score,
@@ -213,8 +233,8 @@ const parseCase = (value: unknown): ControlTraceCase | null => {
 		n: data.n as number,
 		target: isFiniteNumber(data.target) ? data.target : 0,
 		u_max: isFiniteNumber(data.u_max) ? data.u_max : getMaxAbs(rows.map((row) => row.u)),
-		limit: isFiniteNumber(data.limit) ? data.limit : getMaxAbs(rows.map((row) => row.x)),
-		final: parseFinal(data.final, rows, dt),
+		limit: isFiniteNumber(data.limit) ? data.limit : getMaxAbs(rows.map((row) => row[position])),
+		final: parseFinal(data.final, rows, {dt, kind}),
 		rows,
 	};
 };

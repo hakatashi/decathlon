@@ -64,6 +64,19 @@ test('result files of the local judge are validated', () => {
 	expect(minimal.cases[0].u_max).toBe(2);
 	expect(minimal.cases[0].rows[0].d).toBeNaN();
 
+	expect(file.cases[0].kind).toBe('cart');
+	expect(file.cases[0].final).toEqual({t: 1, x: 0, v: -1});
+
+	const tank = parseControlTraceFile({
+		version: 1,
+		cases: [{kind: 'tank', id: 'P00', score: 500, dt: 0.1, n: 2, target: 1, rows: [{t: 0, h: 0.5, y: 0.5, u: 1, out: 0.3}, {t: 0.1, h: 0.6, u: 1}]}],
+	});
+	expect(tank.cases[0].rows[1].out).toBeNaN();
+	expect(tank.cases[0].final).toEqual({t: 0.2, h: 0.6});
+	expect(tank.cases[0].limit).toBe(1);
+	expect(() => parseControlTraceFile({version: 1, cases: [{kind: 'tank', id: 'P00', score: 0, dt: 0.1, n: 1, rows: [{t: 0, x: 1, v: 0, u: 0}]}]})).toThrow();
+	expect(() => parseControlTraceFile({version: 1, cases: [{kind: 'rocket', id: 'P00', score: 0, dt: 0.1, n: 1, rows: []}]})).toThrow();
+
 	expect(() => parseControlTraceFile(null)).toThrow();
 	expect(() => parseControlTraceFile({version: 2, cases: []})).toThrow();
 	expect(() => parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 1, rows: [row(0), row(0.5)]}]})).toThrow();

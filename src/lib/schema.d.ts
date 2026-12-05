@@ -281,21 +281,16 @@ export interface ControlContestSecret extends DocumentData {
 	}[],
 }
 
-// One step of a simulation. x, v: true state before the step, yx, yv: observation, u: command,
-// applied: actual actuator force, d: additive disturbance, friction: friction force
-export interface ControlTraceRow {
-	t: number,
-	x: number,
-	v: number,
-	yx: number,
-	yv: number,
-	u: number,
-	applied: number,
-	d: number,
-	friction: number,
-}
+// Kinds of the simulated systems which the visualizer can draw
+export type ControlTraceKind = 'cart' | 'tank';
+
+// One step of a simulation: `t` and the variables of the system before the step (NaN if missing).
+// cart: x, v (true state), yx, yv (observation), u (command), applied (actual actuator force), d (additive disturbance), friction
+// tank: h (true water level), y (observation), u (inflow of the pump), out (outflow from the drain)
+export type ControlTraceRow = {t: number} & Record<string, number>;
 
 export interface ControlTraceCase {
+	kind: ControlTraceKind,
 	id: string,
 	label?: string,
 	score: number,
@@ -307,8 +302,10 @@ export interface ControlTraceCase {
 	n: number,
 	target: number,
 	u_max: number,
+	// Range of the position drawn by the visualizer (the rail of the cart, the height of the tank)
 	limit: number,
-	final: {t: number, x: number, v: number},
+	// The state after the last step
+	final: {t: number} & Record<string, number>,
 	rows: ControlTraceRow[],
 }
 
