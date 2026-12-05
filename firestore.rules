@@ -228,6 +228,39 @@ service cloud.firestore {
           && getAfter(/databases/$(database)/documents/games/$(gameId)/submissionCodes/$(submissionId)).data.code.size() == submission.size;
       }
 
+      function isControlContestGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/control-contest;
+      }
+
+      // control-contest: codes (and the traces of the public testcases) become public once the week is frozen or the athlon is over
+      function areControlContestCodesRevealed() {
+        return isControlContestGame() && isWeekOfGameOver();
+      }
+
+      function isValidControlContestSubmission(submission, game) {
+        return submission.keys().hasOnly([
+            'athlon', 'userId', 'status', 'language', 'code', 'score', 'publicScore',
+            'testcases', 'hiddenSummary', 'createdAt', 'executedAt'])
+          && submission.keys().hasAll([
+            'athlon', 'userId', 'status', 'language', 'code', 'score', 'publicScore',
+            'testcases', 'hiddenSummary', 'createdAt', 'executedAt'])
+          && submission.athlon is path
+          && game.athlon == submission.athlon
+          && submission.userId is string
+          && submission.status == 'pending'
+          && submission.language == 'python'
+          && submission.code is string
+          && submission.code.size() > 0
+          && submission.code.size() <= 65536
+          && submission.score == null
+          && submission.publicScore == null
+          && submission.testcases is list
+          && submission.testcases.size() == 0
+          && submission.hiddenSummary == null
+          && submission.createdAt == request.time
+          && submission.executedAt == null;
+      }
+
       function isValidCodegolfSubmission(submission, game) {
         return submission.keys().hasOnly([
             'athlon', 'userId', 'status', 'language', 'code', 'size',
@@ -394,6 +427,7 @@ service cloud.firestore {
           ) ||
           isGameEnded() ||
           areReversingDiffCodesRevealed() ||
+          areControlContestCodesRevealed() ||
           hasFinishedProblemSolving() ||
           hasSubmittedCnnReversing() ||
           // bitflip-procon: submission statuses are public (the binaries are stored in submissionCodes)
@@ -407,6 +441,11 @@ service cloud.firestore {
               isReversingDiffGame() &&
               (!hasParticipationDuration() || isInParticipation()) &&
               isValidReversingDiffSubmission(request.resource.data, gameData())
+            ) ||
+            (
+              isControlContestGame() &&
+              (!hasParticipationDuration() || isInParticipation()) &&
+              isValidControlContestSubmission(request.resource.data, gameData())
             ) ||
             (
               gameData().rule == /databases/$(database)/documents/gameRules/codegolf &&
@@ -471,6 +510,16 @@ service cloud.firestore {
                       && request.resource.data.code.size() > 0
                       && request.resource.data.code.size() <= 262144
                       && getAfter(/databases/$(database)/documents/games/$(gameId)/submissions/$(submissionId)).data.userId == request.auth.uid;
+      }
+
+      // control-contest: results of the public testcases for the visualizer. Written only by Cloud Functions.
+      match /submissionTraces/{submissionId} {
+        allow read: if request.auth != null && (
+          resource.data.userId == request.auth.uid ||
+          isGameEnded() ||
+          areControlContestCodesRevealed() ||
+          isAdmin()
+        );
       }
 
       // problem-solving: hints a participant has opened (the first opening is kept, so no update is allowed)

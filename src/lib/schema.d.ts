@@ -226,6 +226,100 @@ export interface BitflipProconSecret extends DocumentData {
 	}[],
 }
 
+export interface ControlContestTestcaseResult {
+	name: string,
+	isPublic: boolean,
+	// null for the hidden testcases, whose individual scores are not disclosed
+	score: number | null,
+	failed: boolean,
+	error: string | null,
+	// Wall-clock time of the testcase in milliseconds
+	duration: number | null,
+	// stderr of the program, recorded only for the public testcases
+	stderr: string | null,
+}
+
+// Stored at games/{gameId}/submissions/{submissionId}.
+// Readable by the author, and by everyone once the codes are revealed (see getSubmissionRevealTime).
+export interface ControlContestSubmission extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+	status: 'pending' | 'executing' | 'success' | 'error' | 'invalid',
+	language: 'python',
+	code: string,
+	// Total score of the hidden testcases (of the public ones if there is no hidden testcase). Used for the ranking.
+	score: number | null,
+	// Total score of the public testcases
+	publicScore: number | null,
+	// Only the public testcases are listed
+	testcases: ControlContestTestcaseResult[],
+	hiddenSummary: {
+		count: number,
+		failedCount: number,
+	} | null,
+	errorMessage?: string,
+	createdAt: Timestamp,
+	executedAt: Timestamp | null,
+}
+
+// Stored at games/{gameId}/submissionTraces/{submissionId}. Written only by Cloud Functions.
+// `trace` is a JSON string of ControlTraceFile with the results of the public testcases.
+export interface ControlContestSubmissionTrace extends DocumentData {
+	userId: string,
+	trace: string,
+}
+
+// Stored at games/{gameId}/secrets/control-contest. Not readable from the clients.
+export interface ControlContestSecret extends DocumentData {
+	// Python source of the simulator module (see langs/control-contest/judge.py of diff-challenge for the interface)
+	simulator: string,
+	testcases: {
+		name: string,
+		isPublic: boolean,
+		// JSON object passed to the simulator: {case: {...}, timeLimit?: {response, total}}
+		input: string,
+	}[],
+}
+
+// One step of a simulation. x, v: true state before the step, yx, yv: observation, u: command,
+// applied: actual actuator force, d: additive disturbance, friction: friction force
+export interface ControlTraceRow {
+	t: number,
+	x: number,
+	v: number,
+	yx: number,
+	yv: number,
+	u: number,
+	applied: number,
+	d: number,
+	friction: number,
+}
+
+export interface ControlTraceCase {
+	id: string,
+	label?: string,
+	score: number,
+	cost: number,
+	costs: Record<string, number>,
+	failed: boolean,
+	error?: string | null,
+	dt: number,
+	n: number,
+	target: number,
+	u_max: number,
+	limit: number,
+	final: {t: number, x: number, v: number},
+	rows: ControlTraceRow[],
+}
+
+// The JSON file written by the local judge (judge.py --trace)
+export interface ControlTraceFile {
+	version: 1,
+	source: 'public',
+	name: string,
+	cases: ControlTraceCase[],
+}
+
 export interface CodegolfSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,
 	userId: string,
@@ -329,6 +423,20 @@ export interface BitflipProconConfiguration {
 	rule: string,
 	files: {
 		filename: string,
+		label: string,
+		isMain: boolean,
+	}[],
+}
+
+export interface ControlContestConfiguration {
+	enabled: boolean,
+	// Problem statement in Markdown
+	rule: string,
+	// Initial content of the code editor
+	defaultCode?: string,
+	// Distributed files such as the simulator and the local judge
+	files: {
+		url: string,
 		label: string,
 		isMain: boolean,
 	}[],
@@ -782,6 +890,7 @@ export interface EsolangTestSubmission extends DocumentData {
 type Configuration =
 	DiffConfiguration |
 	BitflipProconConfiguration |
+	ControlContestConfiguration |
 	CodegolfConfiguration |
 	QuantumComputingConfigurationV1 |
 	PromptEngineeringConfiguration |
@@ -817,6 +926,13 @@ export interface ReversingDiffRanking extends DocumentData {
 }
 
 export interface BitflipProconRanking extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+	score: number,
+	createdAt: Timestamp,
+}
+
+export interface ControlContestRanking extends DocumentData {
 	athlon: DocumentReference<Athlon>,
 	userId: string,
 	score: number,

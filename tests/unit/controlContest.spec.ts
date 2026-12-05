@@ -1,0 +1,71 @@
+import {expect, test} from '@playwright/test';
+import {getControlContestTimeLimit, parseControlContestCaseOutput, parseControlTraceFile, sortControlContestTestcases} from '../../lib/controlContest.js';
+
+const testcase = (name: string, isPublic: boolean, input = '{}') => ({name, isPublic, input});
+
+test('public testcases are run before the hidden ones', () => {
+	const sorted = sortControlContestTestcases([
+		testcase('H00', false),
+		testcase('P00', true),
+		testcase('H01', false),
+		testcase('P01', true),
+	]);
+	expect(sorted.map(({name}) => name)).toEqual(['P00', 'P01', 'H00', 'H01']);
+});
+
+test('the time limit of the judge is the sum of the per-testcase limits with margins', () => {
+	expect(getControlContestTimeLimit([
+		testcase('P00', true, JSON.stringify({timeLimit: {total: 4}})),
+		testcase('H00', false),
+		testcase('H01', false, 'broken'),
+	])).toBe((4 + 1) * 1000 + (8 + 1) * 1000 * 2 + 30000);
+});
+
+test('the output of the judge is parsed', () => {
+	expect(parseControlContestCaseOutput('{"name":"H00","score":512,"failed":false,"error":null,"elapsed":0.1}')).toEqual({
+		name: 'H00',
+		score: 512,
+		failed: false,
+		error: null,
+		elapsed: 0.1,
+	});
+	expect(parseControlContestCaseOutput('')).toBe(null);
+	expect(parseControlContestCaseOutput('{"score":"1","failed":false}')).toBe(null);
+});
+
+const row = (t: number) => ({t, x: 1 - t, v: -1, yx: 1 - t, yv: -1, u: 0.5, applied: 0.5, d: 0.1, friction: 0});
+
+test('result files of the local judge are validated', () => {
+	const file = parseControlTraceFile({
+		version: 1,
+		source: 'public',
+		name: 'local',
+		cases: [{
+			id: 'P00',
+			score: 900,
+			cost: 0.1,
+			costs: {position: 0.1, unknown: 'x'},
+			failed: false,
+			dt: 0.5,
+			n: 2,
+			target: 0,
+			u_max: 5,
+			limit: 10,
+			final: {t: 1, x: 0, v: -1},
+			rows: [row(0), row(0.5)],
+		}],
+	});
+	expect(file.cases[0].rows).toHaveLength(2);
+	expect(file.cases[0].costs).toEqual({position: 0.1});
+
+	// Missing optional fields are filled in
+	const minimal = parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 2, rows: [{t: 0, x: 3, v: 0, u: -2}]}]});
+	expect(minimal.cases[0].limit).toBe(3);
+	expect(minimal.cases[0].u_max).toBe(2);
+	expect(minimal.cases[0].rows[0].d).toBeNaN();
+
+	expect(() => parseControlTraceFile(null)).toThrow();
+	expect(() => parseControlTraceFile({version: 2, cases: []})).toThrow();
+	expect(() => parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 1, rows: [row(0), row(0.5)]}]})).toThrow();
+	expect(() => parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 2, rows: [{t: 0, x: 'a', v: 0, u: 0}]}]})).toThrow();
+});

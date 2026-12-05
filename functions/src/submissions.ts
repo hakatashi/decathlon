@@ -5,9 +5,10 @@ import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo, warn as logWarn} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Redis} from 'ioredis';
-import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
+import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {isSubmissionWithinParticipation} from './lib/advent.js';
+import {getControlContestTimeLimit, sortControlContestTestcases} from './lib/controlContest.js';
 
 const REDIS_URL = defineString('REDIS_URL');
 
@@ -166,8 +167,8 @@ const buildBitflipProconJobData = async ({
 	};
 };
 
-// reversing-diff with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
-const isAcceptedReversingDiffSubmission = async (gameId: string, game: Game, submission: ReversingDiffSubmission) => {
+// Games with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
+const isSubmissionInParticipation = async (gameId: string, game: Game, submission: {userId: string, createdAt: ReversingDiffSubmission['createdAt']}) => {
 	if (typeof game.duration !== 'number') {
 		return true;
 	}
@@ -190,7 +191,7 @@ const buildReversingDiffJobData = async ({
 	submissionRef: ReturnType<typeof db.doc>;
 }): Promise<DecathlonJobData | null> => {
 	const submission = snapshot.data() as ReversingDiffSubmission;
-	if (!await isAcceptedReversingDiffSubmission(changedGameId, game, submission)) {
+	if (!await isSubmissionInParticipation(changedGameId, game, submission)) {
 		await submissionRef.update({status: 'invalid', errorMessage: 'Submitted outside of the participation time'});
 		return null;
 	}
@@ -202,6 +203,57 @@ const buildReversingDiffJobData = async ({
 		imageId: 'hakatashi/diff-challenge-cpp',
 		code: `${answer.toString('base64')}\n${Buffer.from(submission.code, 'utf-8').toString('base64')}`,
 		testcases: [{stdin: ''}],
+	};
+};
+
+// control-contest: the simulator and the testcases (including the hidden ones) are read from the secrets
+const buildControlContestJobData = async ({
+	changedGameId,
+	changedSubmissionId,
+	game,
+	snapshot,
+	submissionRef,
+}: {
+	changedGameId: string;
+	changedSubmissionId: string;
+	game: Game;
+	snapshot: DocumentSnapshot;
+	submissionRef: ReturnType<typeof db.doc>;
+}): Promise<DecathlonJobData | null> => {
+	const submission = snapshot.data() as ControlContestSubmission;
+	if (!await isSubmissionInParticipation(changedGameId, game, submission)) {
+		await submissionRef.update({status: 'invalid', errorMessage: 'Submitted outside of the participation time'});
+		return null;
+	}
+
+	const secretRef = db.doc(`games/${changedGameId}/secrets/control-contest`) as DocumentReference<ControlContestSecret>;
+	const secret = (await secretRef.get()).data();
+	if (!secret?.simulator || !secret.testcases || secret.testcases.length === 0) {
+		await submissionRef.update({status: 'invalid', errorMessage: 'Testcases are not configured'});
+		return null;
+	}
+	const testcases = sortControlContestTestcases(secret.testcases);
+	let inputs: string[];
+	try {
+		inputs = testcases.map((testcase) => {
+			const input = JSON.parse(testcase.input) as Record<string, unknown>;
+			return JSON.stringify({...input, name: testcase.name, public: testcase.isPublic});
+		});
+	} catch {
+		await submissionRef.update({status: 'invalid', errorMessage: 'Testcases are broken'});
+		return null;
+	}
+
+	return {
+		gameId: changedGameId,
+		submissionId: changedSubmissionId,
+		imageId: 'hakatashi/control-contest',
+		code: [
+			Buffer.from(secret.simulator, 'utf-8').toString('base64'),
+			Buffer.from(submission.code, 'utf-8').toString('base64'),
+		].join('\n'),
+		testcases: inputs.map((stdin) => ({stdin})),
+		timeoutMs: getControlContestTimeLimit(testcases),
 	};
 };
 
@@ -248,6 +300,10 @@ export const onSubmissionCreated = onDocumentCreated(
 
 		if (game.rule.path === 'gameRules/bitflip-procon') {
 			jobData = await buildBitflipProconJobData({changedGameId, changedSubmissionId, submissionRef});
+		}
+
+		if (game.rule.path === 'gameRules/control-contest') {
+			jobData = await buildControlContestJobData({changedGameId, changedSubmissionId, game, snapshot, submissionRef});
 		}
 
 		if (game.rule.path === 'gameRules/codegolf') {

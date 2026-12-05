@@ -215,6 +215,17 @@ export const resetGameSubmission = onCall(async (request) => {
 		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
 	}
 
+	// control-contest: submissions have auto-generated ids. Their traces and the ranking entry are removed together,
+	// or the next execution would restore the score from them.
+	if (gameData.rule.path === 'gameRules/control-contest') {
+		const snapshot = await db.collection(`games/${gameId}/submissions`).where('userId', '==', targetUid).get();
+		await Promise.all(snapshot.docs.map(async (doc) => {
+			await db.doc(`games/${gameId}/submissionTraces/${doc.id}`).delete();
+			await doc.ref.delete();
+		}));
+		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
+	}
+
 	// atcoder: the virtual participation (AtCoder user ID and start time)
 	const atcoderParticipationRef = db.doc(`games/${gameId}/atcoderParticipations/${targetUid}`);
 	const atcoderParticipationData = await atcoderParticipationRef.get();
