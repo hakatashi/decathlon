@@ -3,10 +3,10 @@ import type {Timestamp, CollectionReference, DocumentReference} from 'firebase-a
 import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo} from 'firebase-functions/logger';
 import {firstBy, groupBy, identity, last, reverse, sortBy, sum, zip} from 'remeda';
-import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, ControlContestTestcaseResult, ControlTraceCase, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
+import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {countBitflips} from './lib/bitflip.js';
-import {parseControlContestCaseOutput, sortControlContestTestcases} from './lib/controlContest.js';
+import {sortControlContestTestcases, summarizeControlContestResults} from './lib/controlContest.js';
 
 const normalizeCodegolfOutput = (text: string, judgeType: CodegolfJudgeType) => {
 	if (judgeType === 'ignore-newline-type') {
@@ -446,8 +446,6 @@ const processBitflipProconExecution = async (
 	}
 };
 
-const CONTROL_CONTEST_STDERR_LIMIT = 2000;
-
 // The best submission of each participant is the one with the highest score (the earliest one among ties)
 const updateControlContestRanking = async (gameId: string, athlon: ControlContestSubmission['athlon']) => {
 	const submissionDocs = await (db.collection(`games/${gameId}/submissions`) as CollectionReference<ControlContestSubmission>)
@@ -498,47 +496,13 @@ const processControlContestExecution = async (
 	const secretRef = db.doc(`games/${execution.gameId}/secrets/control-contest`) as DocumentReference<ControlContestSecret>;
 	const testcases = sortControlContestTestcases((await secretRef.get()).data()?.testcases ?? []);
 
-	const publicResults: ControlContestTestcaseResult[] = [];
-	const traceCases: ControlTraceCase[] = [];
-	let publicScore = 0;
-	let hiddenScore = 0;
-	let hiddenFailedCount = 0;
-	let hasJudgeError = false;
-
-	for (const [i, testcase] of testcases.entries()) {
-		const result = execution.results[i];
-		const output = result && result.exitCode === 0 ? parseControlContestCaseOutput(result.stdout) : null;
-		if (output === null) {
-			// The judge itself failed (e.g. the time limit of the whole execution was exceeded)
-			hasJudgeError = true;
-			logInfo(`control-contest: judge failed on ${testcase.name}: ${result?.stderr.slice(0, 500)}`);
-		}
-		const score = output?.score ?? 0;
-		const failed = output?.failed ?? true;
-
-		if (testcase.isPublic) {
-			publicScore += score;
-			publicResults.push({
-				name: testcase.name,
-				isPublic: true,
-				score,
-				failed,
-				error: output ? output.error : 'judge error',
-				duration: output?.elapsed === null || output?.elapsed === undefined ? null : Math.round(output.elapsed * 1000),
-				stderr: output?.stderr?.slice(0, CONTROL_CONTEST_STDERR_LIMIT) ?? null,
-			});
-			if (output?.result) {
-				traceCases.push(output.result);
-			}
-		} else {
-			hiddenScore += score;
-			if (failed) {
-				hiddenFailedCount++;
-			}
-		}
+	const {publicResults, traceCases, publicScore, hiddenScore, hiddenCount, hiddenFailedCount, judgeErrors} =
+		summarizeControlContestResults(testcases, execution.results);
+	for (const {name, stderr} of judgeErrors) {
+		logInfo(`control-contest: judge failed on ${name}: ${stderr}`);
 	}
+	const hasJudgeError = judgeErrors.length > 0;
 
-	const hiddenCount = testcases.length - publicResults.length;
 	const status = execution.error || hasJudgeError || testcases.length === 0 ? 'error' : 'success';
 	// The ranking uses the hidden testcases. Games without hidden testcases are ranked by the public ones.
 	const totalScore = hiddenCount > 0 ? hiddenScore : publicScore;

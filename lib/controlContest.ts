@@ -1,4 +1,4 @@
-import type {ControlContestSecret, ControlTraceCase, ControlTraceFile, ControlTraceRow} from '~/lib/schema.js';
+import type {ControlContestSecret, ControlContestTestcaseResult, ControlTraceCase, ControlTraceFile, ControlTraceRow, ExecutionResultItem} from '~/lib/schema.js';
 
 type ControlContestTestcase = ControlContestSecret['testcases'][number];
 
@@ -71,6 +71,62 @@ export const parseControlContestCaseOutput = (stdout: string): ControlContestCas
 	};
 };
 
+const STDERR_LIMIT = 2000;
+
+/**
+ * Aggregates the results of the judge. `testcases` must be in the order of the execution (sortControlContestTestcases).
+ * Only the public testcases are reported individually; a testcase whose output cannot be read counts as failed.
+ */
+export const summarizeControlContestResults = (testcases: ControlContestTestcase[], results: ExecutionResultItem[]) => {
+	const publicResults: ControlContestTestcaseResult[] = [];
+	const traceCases: ControlTraceCase[] = [];
+	const judgeErrors: {name: string, stderr: string}[] = [];
+	let publicScore = 0;
+	let hiddenScore = 0;
+	let hiddenFailedCount = 0;
+
+	for (const [i, testcase] of testcases.entries()) {
+		const result = results.at(i);
+		const output = result?.exitCode === 0 ? parseControlContestCaseOutput(result.stdout) : null;
+		if (output === null) {
+			// The judge itself failed (e.g. the time limit of the whole execution was exceeded)
+			judgeErrors.push({name: testcase.name, stderr: result?.stderr.slice(0, 500) ?? ''});
+		}
+		const score = output?.score ?? 0;
+		const failed = output?.failed ?? true;
+
+		if (!testcase.isPublic) {
+			hiddenScore += score;
+			hiddenFailedCount += failed ? 1 : 0;
+			continue;
+		}
+
+		publicScore += score;
+		publicResults.push({
+			name: testcase.name,
+			isPublic: true,
+			score,
+			failed,
+			error: output === null ? 'judge error' : output.error,
+			duration: typeof output?.elapsed === 'number' ? Math.round(output.elapsed * 1000) : null,
+			stderr: output?.stderr?.slice(0, STDERR_LIMIT) ?? null,
+		});
+		if (output?.result) {
+			traceCases.push(output.result);
+		}
+	}
+
+	return {
+		publicResults,
+		traceCases,
+		publicScore,
+		hiddenScore,
+		hiddenCount: testcases.length - publicResults.length,
+		hiddenFailedCount,
+		judgeErrors,
+	};
+};
+
 const ROW_KEYS = ['t', 'x', 'v', 'yx', 'yv', 'u', 'applied', 'd', 'friction'] as const;
 const MAX_ROWS = 100000;
 
@@ -92,14 +148,8 @@ const parseRow = (value: unknown): ControlTraceRow | null => {
 	return parsed;
 };
 
-const parseCase = (value: unknown): ControlTraceCase | null => {
-	if (typeof value !== 'object' || value === null) {
-		return null;
-	}
-	const data = value as Record<string, unknown>;
+const parseRows = (data: Record<string, unknown>): ControlTraceRow[] | null => {
 	if (
-		typeof data.id !== 'string' ||
-		!isFiniteNumber(data.score) ||
 		!isFiniteNumber(data.dt) || data.dt <= 0 ||
 		!isFiniteNumber(data.n) || data.n <= 0 || data.n > MAX_ROWS ||
 		!Array.isArray(data.rows) || data.rows.length > data.n
@@ -114,16 +164,43 @@ const parseCase = (value: unknown): ControlTraceCase | null => {
 		}
 		rows.push(row);
 	}
+	return rows;
+};
+
+const parseCosts = (value: unknown) => {
 	const costs: Record<string, number> = {};
-	if (typeof data.costs === 'object' && data.costs !== null) {
-		for (const [key, cost] of Object.entries(data.costs)) {
+	if (typeof value === 'object' && value !== null) {
+		for (const [key, cost] of Object.entries(value)) {
 			if (isFiniteNumber(cost)) {
 				costs[key] = cost;
 			}
 		}
 	}
-	const final = data.final as Record<string, unknown> | undefined;
+	return costs;
+};
+
+const parseFinal = (value: unknown, rows: ControlTraceRow[], dt: number) => {
+	const final = value as Record<string, unknown> | undefined;
+	if (final && isFiniteNumber(final.x) && isFiniteNumber(final.v) && isFiniteNumber(final.t)) {
+		return {t: final.t, x: final.x, v: final.v};
+	}
 	const last = rows.at(-1);
+	return {t: rows.length * dt, x: last?.x ?? 0, v: last?.v ?? 0};
+};
+
+const getMaxAbs = (values: number[]) => Math.max(1, ...values.map((value) => Math.abs(value)));
+
+const parseCase = (value: unknown): ControlTraceCase | null => {
+	if (typeof value !== 'object' || value === null) {
+		return null;
+	}
+	const data = value as Record<string, unknown>;
+	const rows = parseRows(data);
+	if (typeof data.id !== 'string' || !isFiniteNumber(data.score) || rows === null) {
+		return null;
+	}
+	const dt = data.dt as number;
+	const costs = parseCosts(data.costs);
 	return {
 		id: data.id,
 		...(typeof data.label === 'string' ? {label: data.label} : {}),
@@ -132,14 +209,12 @@ const parseCase = (value: unknown): ControlTraceCase | null => {
 		costs,
 		failed: data.failed === true,
 		error: typeof data.error === 'string' ? data.error : null,
-		dt: data.dt,
-		n: data.n,
+		dt,
+		n: data.n as number,
 		target: isFiniteNumber(data.target) ? data.target : 0,
-		u_max: isFiniteNumber(data.u_max) ? data.u_max : Math.max(1, ...rows.map((row) => Math.abs(row.u))),
-		limit: isFiniteNumber(data.limit) ? data.limit : Math.max(1, ...rows.map((row) => Math.abs(row.x))),
-		final: final && isFiniteNumber(final.x) && isFiniteNumber(final.v) && isFiniteNumber(final.t)
-			? {t: final.t, x: final.x, v: final.v}
-			: {t: rows.length * data.dt, x: last?.x ?? 0, v: last?.v ?? 0},
+		u_max: isFiniteNumber(data.u_max) ? data.u_max : getMaxAbs(rows.map((row) => row.u)),
+		limit: isFiniteNumber(data.limit) ? data.limit : getMaxAbs(rows.map((row) => row.x)),
+		final: parseFinal(data.final, rows, dt),
 		rows,
 	};
 };

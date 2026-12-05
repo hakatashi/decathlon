@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {getControlContestTimeLimit, parseControlContestCaseOutput, parseControlTraceFile, sortControlContestTestcases} from '../../lib/controlContest.js';
+import {getControlContestTimeLimit, parseControlContestCaseOutput, parseControlTraceFile, sortControlContestTestcases, summarizeControlContestResults} from '../../lib/controlContest.js';
 
 const testcase = (name: string, isPublic: boolean, input = '{}') => ({name, isPublic, input});
 
@@ -29,8 +29,8 @@ test('the output of the judge is parsed', () => {
 		error: null,
 		elapsed: 0.1,
 	});
-	expect(parseControlContestCaseOutput('')).toBe(null);
-	expect(parseControlContestCaseOutput('{"score":"1","failed":false}')).toBe(null);
+	expect(parseControlContestCaseOutput('')).toBeNull();
+	expect(parseControlContestCaseOutput('{"score":"1","failed":false}')).toBeNull();
 });
 
 const row = (t: number) => ({t, x: 1 - t, v: -1, yx: 1 - t, yv: -1, u: 0.5, applied: 0.5, d: 0.1, friction: 0});
@@ -68,4 +68,29 @@ test('result files of the local judge are validated', () => {
 	expect(() => parseControlTraceFile({version: 2, cases: []})).toThrow();
 	expect(() => parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 1, rows: [row(0), row(0.5)]}]})).toThrow();
 	expect(() => parseControlTraceFile({version: 1, cases: [{id: 'P00', score: 0, dt: 0.5, n: 2, rows: [{t: 0, x: 'a', v: 0, u: 0}]}]})).toThrow();
+});
+
+test('results are summarized without disclosing the hidden testcases individually', () => {
+	const output = (score: number, failed: boolean, extra = {}) => ({
+		stdout: JSON.stringify({score, failed, error: failed ? 'out of bounds' : null, elapsed: 0.0123, ...extra}),
+		stderr: '',
+		durationMs: 10,
+		exitCode: 0,
+	});
+	const summary = summarizeControlContestResults(
+		[testcase('P00', true), testcase('H00', false), testcase('H01', false), testcase('H02', false)],
+		[
+			output(700, false, {stderr: 'debug', result: {id: 'P00'}}),
+			output(800, false),
+			output(0, true),
+			{stdout: '', stderr: 'Killed', durationMs: 0, exitCode: 137},
+		],
+	);
+	expect(summary.publicScore).toBe(700);
+	expect(summary.publicResults).toEqual([{name: 'P00', isPublic: true, score: 700, failed: false, error: null, duration: 12, stderr: 'debug'}]);
+	expect(summary.traceCases).toHaveLength(1);
+	expect(summary.hiddenScore).toBe(800);
+	expect(summary.hiddenCount).toBe(3);
+	expect(summary.hiddenFailedCount).toBe(2);
+	expect(summary.judgeErrors).toEqual([{name: 'H02', stderr: 'Killed'}]);
 });

@@ -559,7 +559,7 @@ const RankingTab = () => {
 	);
 };
 
-const TABS = ['main', 'visualizer', 'submissions', 'ranking'];
+const TABS = new Set(['main', 'visualizer', 'submissions', 'ranking']);
 
 const ControlContest = () => {
 	const [searchParams, setSearchParams] = useSearchParams();
@@ -667,7 +667,7 @@ const ControlContest = () => {
 
 	createEffect(() => {
 		const tab = Array.isArray(searchParams.tab) ? searchParams.tab[0] : searchParams.tab;
-		if (!TABS.includes(tab ?? '')) {
+		if (!TABS.has(tab ?? '')) {
 			setSearchParams({tab: 'main'});
 		}
 	});
