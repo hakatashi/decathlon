@@ -131,6 +131,16 @@ In the `tahoiya` game (`src/routes/arenas/tahoiya.tsx`, `gameRules/tahoiya`), pa
 - Guessing phase (from `registrationEndAt`, once published, until `endAt` or the end of the athlon): handled entirely by the callable functions in `functions/src/tahoiya.ts`. `getTahoiyaGuess` with `create: true` fixes the choices for the caller in `tahoiyaGuesses/{uid}`: for each word, up to `maxDecoys` meanings of other participants, preferring those shown the fewest times so far (`tahoiyaState/state.exposures`; `selectDecoys` in `lib/tahoiya.ts`). `submitTahoiyaGuess` grades all words at once (one-shot) and returns the answers.
 - Score: `rawScore` = 10 × (correct guesses + picks of the participant's meanings by others), with no upper limit (set `maxRawScore` large enough; the scores are written by the Admin SDK). The functions rewrite `scores/{uid}` of the guesser and of the authors of the picked meanings, so `isScoreUserEditable` should be false. `resetGameSubmission` does not undo tahoiya guesses.
 
+### Control Contest
+In the `control-contest` game (`src/routes/arenas/control-contest.tsx`, `gameRules/control-contest`), participants submit a Python program that controls an object in a simulator with disturbances (closed-loop control) interactively, and compete for the score of the simulation.
+
+- The judge runs on the esolang-battle-2 worker with the `hakatashi/control-contest` image (`../diff-challenge/langs/control-contest`). Its `judge.py` runs as root, loads the simulator, and runs the submitted program as an unprivileged user that cannot read the testcases. The code of the job is two base64 lines: the simulator and the submission.
+- The simulator (a Python module with a `Simulation(case)` class; see the docstring of the judge for the interface) and the testcases (`name`, `isPublic`, `input` = JSON with `case` passed to the simulator and optional `timeLimit`) live in `games/{gameId}/secrets/control-contest`, which is not readable from clients. The simulator is problem-specific, so new problems need no image update.
+- Public testcases always run before hidden ones (`sortControlContestTestcases` in `lib/controlContest.ts`), since the program could leave files behind and only public testcases report its stderr.
+- `submissions/{id}` keeps `score` (total of the hidden testcases, or of the public ones if there are none), `publicScore`, the per-testcase results of the public testcases and only a summary (`hiddenSummary`) of the hidden ones. Each participant's best `score` (earliest among ties) goes to `ranking/{uid}` and `scores/{uid}` as `rawScore`; use `max-ratio` with `tiebreakOrder: 'asc'` and set `maxRawScore` to the maximum total.
+- The simulation results of the public testcases are stored as a JSON string in `games/{gameId}/submissionTraces/{submissionId}` and replayed by `ControlVisualizer` (`src/components/ControlVisualizer.tsx`) on the submission page. The visualizer tab of the arena plays result files of the local judge (`judge.py --trace`), which use the same format (`ControlTraceFile`, validated by `parseControlTraceFile`). Each testcase of a trace has a `kind` of the simulated system (`cart`: a cart on a rail, the default; `tank`: the water level of a tank), which selects the drawing, metrics and charts (`SCENES` in `src/components/ControlVisualizerScenes.tsx`) and the variables of the rows (`TRACE_KINDS` in `lib/controlContest.ts`). A problem with a new kind of system needs both to be extended.
+- Codes and traces of others become readable at the earliest of the game's `endAt`, the freeze of its week and the end of the athlon. With `Game.duration`, submissions are accepted only during the participant's run, as in reversing-diff.
+
 ### Rule Categories
 `Game.ruleCategories` is an array of `DocumentReference<Rule>` pointing to documents in the `rules` collection. Categories are displayed as chips on the game detail page. The `rules` collection is admin-only writable; pages at `/rules` and `/rules/{ruleId}` allow admins to manage rule documents with Markdown descriptions.
 
@@ -139,7 +149,7 @@ Athlon names (e.g. "Decathlon", "Heptathlon") are generated dynamically by `getA
 
 ### Code Execution Pipeline
 
-For game types that run code (esolang, codegolf, quantum-computing, sql, reversing-diff, bitflip-procon), Firebase Cloud Functions and the **esolang-battle-2** worker (separate repo at `../esolang-battle-2`) collaborate via a BullMQ queue backed by Redis.
+For game types that run code (esolang, codegolf, quantum-computing, sql, reversing-diff, bitflip-procon, control-contest), Firebase Cloud Functions and the **esolang-battle-2** worker (separate repo at `../esolang-battle-2`) collaborate via a BullMQ queue backed by Redis.
 
 #### Regular submission (`games/{gameId}/submissions/{submissionId}`)
 

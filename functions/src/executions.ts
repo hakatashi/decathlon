@@ -3,9 +3,10 @@ import type {Timestamp, CollectionReference, DocumentReference} from 'firebase-a
 import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo} from 'firebase-functions/logger';
 import {firstBy, groupBy, identity, last, reverse, sortBy, sum, zip} from 'remeda';
-import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
+import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {countBitflips} from './lib/bitflip.js';
+import {sortControlContestTestcases, summarizeControlContestResults} from './lib/controlContest.js';
 
 const normalizeCodegolfOutput = (text: string, judgeType: CodegolfJudgeType) => {
 	if (judgeType === 'ignore-newline-type') {
@@ -445,6 +446,89 @@ const processBitflipProconExecution = async (
 	}
 };
 
+// The best submission of each participant is the one with the highest score (the earliest one among ties)
+const updateControlContestRanking = async (gameId: string, athlon: ControlContestSubmission['athlon']) => {
+	const submissionDocs = await (db.collection(`games/${gameId}/submissions`) as CollectionReference<ControlContestSubmission>)
+		.where('status', '==', 'success').get();
+	const submissionsByUser = groupBy(submissionDocs.docs.map((s) => s.data()), (s) => s.userId);
+
+	const batch = db.batch();
+	for (const [userId, submissions] of Object.entries(submissionsByUser)) {
+		const bestSubmission = firstBy(
+			submissions,
+			[(s) => s.score ?? -Infinity, 'desc'],
+			[(s) => s.createdAt.toMillis(), 'asc'],
+		);
+		const score = bestSubmission.score;
+		if (typeof score !== 'number') {
+			continue;
+		}
+
+		const rankingRef = db.doc(`games/${gameId}/ranking/${userId}`) as DocumentReference<ControlContestRanking>;
+		batch.set(rankingRef, {
+			athlon,
+			userId,
+			score,
+			createdAt: bestSubmission.createdAt,
+		});
+
+		const scoreRef = db.doc(`games/${gameId}/scores/${userId}`) as DocumentReference<Score>;
+		batch.set(scoreRef, {
+			athlon,
+			user: userId,
+			rawScore: score,
+			tiebreakScore: bestSubmission.createdAt.toMillis(),
+		});
+	}
+
+	await batch.commit();
+};
+
+const processControlContestExecution = async (
+	execution: Execution,
+) => {
+	const submissionRef = db.doc(`games/${execution.gameId}/submissions/${execution.submissionId}`) as DocumentReference<ControlContestSubmission>;
+	const submission = (await submissionRef.get()).data();
+	if (!submission) {
+		return;
+	}
+
+	const secretRef = db.doc(`games/${execution.gameId}/secrets/control-contest`) as DocumentReference<ControlContestSecret>;
+	const testcases = sortControlContestTestcases((await secretRef.get()).data()?.testcases ?? []);
+
+	const {publicResults, traceCases, publicScore, hiddenScore, hiddenCount, hiddenFailedCount, judgeErrors} =
+		summarizeControlContestResults(testcases, execution.results);
+	for (const {name, stderr} of judgeErrors) {
+		logInfo(`control-contest: judge failed on ${name}: ${stderr}`);
+	}
+	const hasJudgeError = judgeErrors.length > 0;
+
+	const status = execution.error || hasJudgeError || testcases.length === 0 ? 'error' : 'success';
+	// The ranking uses the hidden testcases. Games without hidden testcases are ranked by the public ones.
+	const totalScore = hiddenCount > 0 ? hiddenScore : publicScore;
+
+	const traceRef = db.doc(`games/${execution.gameId}/submissionTraces/${execution.submissionId}`) as DocumentReference<ControlContestSubmissionTrace>;
+	await traceRef.set({
+		userId: submission.userId,
+		trace: JSON.stringify({version: 1, source: 'public', name: execution.submissionId, cases: traceCases}),
+	});
+
+	await submissionRef.update({
+		status,
+		...(execution.error ? {errorMessage: execution.error} : {}),
+		...(!execution.error && hasJudgeError ? {errorMessage: 'The judge failed to run some testcases'} : {}),
+		score: status === 'success' ? totalScore : null,
+		publicScore,
+		testcases: publicResults,
+		hiddenSummary: {count: hiddenCount, failedCount: hiddenFailedCount},
+		executedAt: new Date(),
+	});
+
+	if (status === 'success') {
+		await updateControlContestRanking(execution.gameId, submission.athlon);
+	}
+};
+
 const processCodegolfExecution = async (
 	game: Game,
 	execution: Execution,
@@ -788,6 +872,12 @@ export const onExecutionCreated = onDocumentCreated(
 		// --- bitflip-procon ---
 		if (game.rule.path === 'gameRules/bitflip-procon') {
 			await processBitflipProconExecution(game, execution);
+			return;
+		}
+
+		// --- control-contest ---
+		if (game.rule.path === 'gameRules/control-contest') {
+			await processControlContestExecution(execution);
 			return;
 		}
 
