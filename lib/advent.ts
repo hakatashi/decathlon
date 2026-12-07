@@ -1,3 +1,4 @@
+import {compareScoreRecords} from './scores.js';
 import type {Athlon, AthlonWeek, Game, GameParticipation, RankingEntry, Score} from '~/lib/schema.js';
 
 interface TimestampLike {
@@ -57,9 +58,12 @@ export const getPostFreezeScores = <T extends ScoreRecord>(ruleId: string, liveS
 	});
 };
 
-/** Sorts scores from the best one: higher raw score first, then the tiebreak score in the order of the game. */
-export const sortScoreRecords = <T extends ScoreRecord>(scores: T[], tiebreakOrder: Game['tiebreakOrder']) => [...scores].sort(
-	(a, b) => b.rawScore - a.rawScore || (a.tiebreakScore - b.tiebreakScore) * (tiebreakOrder === 'asc' ? 1 : -1),
+/**
+ * Sorts scores from the best one: by the raw score (higher first, or lower first for games in which a lower raw score is better),
+ * then by the tiebreak score in the order of the game.
+ */
+export const sortScoreRecords = <T extends ScoreRecord>(scores: T[], game: Pick<Game, 'tiebreakOrder' | 'scoreConfiguration'>) => (
+	[...scores].sort((a, b) => compareScoreRecords(a, b, game))
 );
 
 /**

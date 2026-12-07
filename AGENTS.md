@@ -105,6 +105,14 @@ In the `cnn-reversing` game (`src/routes/arenas/cnn-reversing.tsx`), participant
 - A run is a `games/{gameId}/participations/{uid}` document and is one-shot. The time limit is `configuration.duration` (milliseconds; `endAt` is also respected). The game deliberately has no `duration`, so the generic `ParticipationGate` on the game page is not shown.
 - The drawing and the evaluation history stay in `localStorage`, tagged with the run's `startedAt` so that data of a reset run is discarded. When the time is up, the best evaluation is submitted automatically, but only from a browser that has data of the run.
 
+### Estimathon
+In the `estimathon` game (`src/routes/arenas/estimathon.tsx`, `gameRules/estimathon`), participants submit an interval [min, max] which should contain the answer of each estimation problem.
+
+- `EstimathonConfiguration` (`src/lib/schema.d.ts`) holds `problems[]` (`id`, `title`, `statement` in Markdown, `answer`, `source` and `sourceUrl` (the citation, shown during the game), `explanation`), `maxSubmissions` (in total over all the problems) and `baseScore` (default 10). Answers live in the configuration (participants are trusted) and are judged on the client (`lib/estimathon.ts`).
+- The run is managed by the generic participation (`Game.duration`). The latest interval of each problem is stored in `games/{gameId}/estimathonAnswers/{uid}`; each write submits one interval (`lastProblemId`) and increments `submissionCount`. `firestore.rules` accepts it only during the run and up to `maxSubmissions`.
+- Score: `rawScore` = (baseScore + Σ floor(max/min) of the correct intervals) × 2^(number of wrong or missing problems), and **lower is better**. `tiebreakScore` = seconds from the start to the last submission (`tiebreakOrder: 'asc'`). Whether a submitted interval contains the answer is shown immediately, together with the current score, and the arena writes `scores/{uid}` automatically after each submission. Set `maxRawScore` very large (e.g. `1e300`) and `isScoreUserEditable` to false.
+- Use the `log-score-and-rank` score configuration, which is the only one where a lower raw score is better (`isLowerRawScoreBetter` in `lib/scores.ts`; rankings sort with `compareScoreRecords`). The point is the score point maxPoint × (1 − rankRatio) × scoreWeight / (log_{logarithmBase}(rawScore / minRawScore) + scoreWeight) plus the rank point maxPoint × rankRatio × rankWeight / (rank + rankWeight − 1).
+
 ### Problem Solving
 The `problem-solving` game (`src/routes/arenas/problem-solving.tsx`) is a generic arena for AtCoder-style answer-submission contests (sort riddles, illustrated palindrome quizzes, etc.). Games using it set `Game.arena = 'problem-solving'` (the arena, Firestore rules and `resetGameSubmission` all key on this field, not on the game rule), so each contest can have its own `gameRules` document (name, icon, description) while sharing the arena.
 

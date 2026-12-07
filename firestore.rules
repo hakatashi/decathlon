@@ -542,6 +542,59 @@ service cloud.firestore {
                       && request.resource.data.openedAt == request.time;
       }
 
+      function isEstimathonGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/estimathon;
+      }
+
+      function isValidEstimathonInterval(interval) {
+        return interval.keys().hasOnly(['min', 'max', 'submittedAt'])
+          && interval.keys().hasAll(['min', 'max', 'submittedAt'])
+          && isFiniteNumber(interval.min)
+          && isFiniteNumber(interval.max)
+          && interval.min > 0
+          && interval.max >= interval.min
+          && interval.submittedAt == request.time;
+      }
+
+      // estimathon: the latest interval of each problem. Each write submits one interval (the one of `lastProblemId`)
+      // and increments `submissionCount`, which is limited by `configuration.maxSubmissions`. Submissions are accepted
+      // only during the participant's run. The answers are judged by the client after the run (participants are trusted).
+      match /estimathonAnswers/{userId} {
+        allow read: if request.auth != null && (
+          request.auth.uid == userId ||
+          isGameEnded() ||
+          isWeekOfGameOver() ||
+          isAdmin()
+        );
+        allow create: if request.auth != null
+                      && request.auth.uid == userId
+                      && isEstimathonGame()
+                      && !isGameEnded()
+                      && isInParticipation()
+                      && request.resource.data.keys().hasOnly(['athlon', 'userId', 'answers', 'submissionCount', 'lastProblemId', 'updatedAt'])
+                      && request.resource.data.keys().hasAll(['athlon', 'userId', 'answers', 'submissionCount', 'lastProblemId', 'updatedAt'])
+                      && request.resource.data.athlon == gameData().athlon
+                      && request.resource.data.userId == userId
+                      && request.resource.data.lastProblemId is string
+                      && request.resource.data.answers.keys().hasOnly([request.resource.data.lastProblemId])
+                      && isValidEstimathonInterval(request.resource.data.answers[request.resource.data.lastProblemId])
+                      && request.resource.data.submissionCount == 1
+                      && request.resource.data.submissionCount <= gameData().configuration.maxSubmissions
+                      && request.resource.data.updatedAt == request.time;
+        allow update: if request.auth != null
+                      && request.auth.uid == userId
+                      && isEstimathonGame()
+                      && !isGameEnded()
+                      && isInParticipation()
+                      && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['answers', 'submissionCount', 'lastProblemId', 'updatedAt'])
+                      && request.resource.data.lastProblemId is string
+                      && request.resource.data.answers.diff(resource.data.answers).affectedKeys().hasOnly([request.resource.data.lastProblemId])
+                      && isValidEstimathonInterval(request.resource.data.answers[request.resource.data.lastProblemId])
+                      && request.resource.data.submissionCount == resource.data.submissionCount + 1
+                      && request.resource.data.submissionCount <= gameData().configuration.maxSubmissions
+                      && request.resource.data.updatedAt == request.time;
+      }
+
       match /ranking/{userId} {
         allow read;
       }

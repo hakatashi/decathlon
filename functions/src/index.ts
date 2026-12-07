@@ -226,6 +226,12 @@ export const resetGameSubmission = onCall(async (request) => {
 		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
 	}
 
+	// estimathon: the submitted intervals
+	const estimathonAnswersRef = db.doc(`games/${gameId}/estimathonAnswers/${targetUid}`);
+	if ((await estimathonAnswersRef.get()).exists) {
+		await estimathonAnswersRef.delete();
+	}
+
 	// atcoder: the virtual participation (AtCoder user ID and start time)
 	const atcoderParticipationRef = db.doc(`games/${gameId}/atcoderParticipations/${targetUid}`);
 	const atcoderParticipationData = await atcoderParticipationRef.get();
