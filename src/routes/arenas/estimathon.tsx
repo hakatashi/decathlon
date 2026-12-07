@@ -1,5 +1,5 @@
 import {useSearchParams} from '@solidjs/router';
-import {Alert, Button, Chip, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@suid/material';
+import {Alert, Button, Chip, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
 import {doc, DocumentReference, getFirestore, increment, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
@@ -268,6 +268,17 @@ const NumberField = (props: NumberFieldProps) => (
 	</Show>
 );
 
+/** The citation of the source of a problem, linked to the URL if any */
+const SourceCitation = (props: {problem: EstimathonProblem}) => (
+	<Show when={props.problem.sourceUrl} fallback={props.problem.source}>
+		{(url) => (
+			<Link href={url()} target="_blank" rel="noopener noreferrer">
+				{props.problem.source || url()}
+			</Link>
+		)}
+	</Show>
+);
+
 interface ProblemCardProps {
 	problem: EstimathonProblem,
 	index: number,
@@ -328,6 +339,11 @@ const ProblemCard = (props: ProblemCardProps) => {
 				</Show>
 			</div>
 			<MarkdownWithMath content={props.problem.statement}/>
+			<Show when={props.problem.source || props.problem.sourceUrl}>
+				<Typography variant="body2" color="text.secondary">
+					出典: <SourceCitation problem={props.problem}/>
+				</Typography>
+			</Show>
 			<form class={styles.answerForm} onSubmit={handleSubmit}>
 				<RangeSlider
 					interval={interval()}
@@ -371,9 +387,17 @@ const ProblemCard = (props: ProblemCardProps) => {
 							<span class={styles.formula}> (⌊最大値 / 最小値⌋)</span>
 						</Show>
 					</Typography>
-					<Button type="submit" variant="contained" disabled={!canSubmit()}>
-						{props.submitted ? '再提出' : '提出'}
-					</Button>
+					<Stack direction="row" alignItems="center" spacing={1}>
+						<Show when={isSameAsSubmitted()}>
+							<Typography variant="caption" color="text.secondary">区間を変更すると再提出できます</Typography>
+						</Show>
+						<Show when={!isSameAsSubmitted() && props.remainingSubmissions <= 0}>
+							<Typography variant="caption" color="error">提出回数の上限に達しました</Typography>
+						</Show>
+						<Button type="submit" variant="contained" disabled={!canSubmit()}>
+							{props.submitted ? '再提出' : '提出'}
+						</Button>
+					</Stack>
 				</div>
 			</form>
 			<Show when={props.submitted}>
@@ -415,6 +439,7 @@ const Results = (props: ResultsProps) => {
 							<TableCell align="right">提出した区間</TableCell>
 							<TableCell>結果</TableCell>
 							<TableCell align="right">区間のスコア</TableCell>
+							<TableCell>出典</TableCell>
 						</TableRow>
 					</TableHead>
 					<TableBody>
@@ -443,6 +468,7 @@ const Results = (props: ResultsProps) => {
 											</Show>
 										</TableCell>
 										<TableCell align="right">{result()?.isCorrect ? formatScore(result()?.intervalScore ?? 0) : '-'}</TableCell>
+										<TableCell><SourceCitation problem={problem}/></TableCell>
 									</TableRow>
 								);
 							}}

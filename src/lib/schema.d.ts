@@ -790,6 +790,12 @@ export interface EstimathonProblem {
 	/** The true value. Participants are trusted, so it is stored in the configuration and the answers are judged on the client. */
 	answer: number,
 
+	/** Citation of the source of the answer (plain text). Shown during the game. */
+	source?: string,
+
+	/** URL of the source. The citation links to it if set. */
+	sourceUrl?: string,
+
 	/** Markdown. Shown after the participant's run is over. */
 	explanation?: string,
 }
