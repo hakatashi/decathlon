@@ -103,7 +103,7 @@ const Leaderboard = () => {
 						});
 						const postFreezeScores = createMemo(() => sortScoreRecords(
 							(frozenRecords()?.postFreezeScores ?? []).filter((score) => !game.authors.includes(score.user)),
-							game.tiebreakOrder,
+							game,
 						));
 						const hasDecimalRawScore = createMemo(() => (
 							[...officialScores() ?? [], ...postFreezeScores()].some((score) => !Number.isInteger(score.rawScore))

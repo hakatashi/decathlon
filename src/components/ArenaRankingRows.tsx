@@ -44,7 +44,7 @@ const ArenaRankingRows = <T extends {userId: string}>(props: Props<T>) => {
 			return rankings.map((ranking, i) => ({userId: ranking.userId, rank: i + 1, ranking, frozenScore: undefined, isFrozenWeek: false}));
 		}
 		const postFreezeUsers = new Set(frozen.postFreezeScores.map((score) => score.user));
-		const official = sortScoreRecords(frozen.frozenScores, frozen.game.tiebreakOrder).map((score, i) => ({
+		const official = sortScoreRecords(frozen.frozenScores, frozen.game).map((score, i) => ({
 			userId: score.user,
 			rank: i + 1,
 			ranking: postFreezeUsers.has(score.user) ? undefined : rankings.find((ranking) => ranking.userId === score.user),

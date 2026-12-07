@@ -89,6 +89,22 @@ export interface ScoreConfigurationScoreAndRank {
 	rankWeight: number,
 }
 
+/**
+ * For games in which a lower raw score is better (e.g. estimathon). The point is the sum of the score point and the rank point:
+ * score point = maxPoint * (1 - rankRatio) * scoreWeight / (log_{logarithmBase}(rawScore / minRawScore) + scoreWeight),
+ * rank point = maxPoint * rankRatio * rankWeight / (rank + rankWeight - 1) (rank is 1-indexed).
+ */
+export interface ScoreConfigurationLogScoreAndRank {
+	type: 'log-score-and-rank',
+	scoreWeight: number,
+	rankRatio: number,
+	rankWeight: number,
+	logarithmBase: number,
+
+	/** The best (lowest) possible raw score, which gets the full score point */
+	minRawScore: number,
+}
+
 export interface ScoreConfigurationMaxRatio {
 	type: 'max-ratio',
 }
@@ -98,7 +114,12 @@ export interface ScoreConfigurationTimestamp {
 	attenuationFactor: number,
 }
 
-export type ScoreConfiguration = ScoreConfigurationScore | ScoreConfigurationScoreAndRank | ScoreConfigurationMaxRatio | ScoreConfigurationTimestamp;
+export type ScoreConfiguration =
+	ScoreConfigurationScore |
+	ScoreConfigurationScoreAndRank |
+	ScoreConfigurationLogScoreAndRank |
+	ScoreConfigurationMaxRatio |
+	ScoreConfigurationTimestamp;
 
 export interface Game extends DocumentData {
 	athlon: DocumentReference<Athlon>,
@@ -759,6 +780,56 @@ export interface ProblemSolvingSubmission extends DocumentData {
 	createdAt: Timestamp,
 }
 
+export interface EstimathonProblem {
+	id: string,
+	title: string,
+
+	/** Markdown */
+	statement: string,
+
+	/** The true value. Participants are trusted, so it is stored in the configuration and the answers are judged on the client. */
+	answer: number,
+
+	/** Markdown. Shown after the participant's run is over. */
+	explanation?: string,
+}
+
+/** Configuration of `gameRules/estimathon` */
+export interface EstimathonConfiguration {
+	enabled?: boolean,
+	problems: EstimathonProblem[],
+
+	/** The maximum number of submissions in total over all the problems */
+	maxSubmissions: number,
+
+	/** The constant term of the score (10 by default) */
+	baseScore?: number,
+}
+
+/** An interval [min, max] submitted for a problem of estimathon */
+export interface EstimathonInterval {
+	min: number,
+	max: number,
+	submittedAt: Timestamp,
+}
+
+/**
+ * Stored at games/{gameId}/estimathonAnswers/{userId} (`gameRules/estimathon`): the latest interval of each problem.
+ * Only the latest submission of each problem counts.
+ */
+export interface EstimathonAnswers extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+
+	/** Keyed by the problem ID */
+	answers: Record<string, EstimathonInterval>,
+	submissionCount: number,
+
+	/** The problem of the latest submission. Firestore rules validate only the interval of this problem. */
+	lastProblemId: string,
+	updatedAt: Timestamp,
+}
+
 /** Stored at games/{gameId}/hintOpenings/{userId}_{problemId}_{hintId}. */
 export interface ProblemSolvingHintOpening extends DocumentData {
 	userId: string,
@@ -894,6 +965,7 @@ type Configuration =
 	TypingJapaneseConfiguration |
 	ListeningMathConfiguration |
 	ProblemSolvingConfiguration |
+	EstimathonConfiguration |
 	AtcoderVirtualConfiguration |
 	TahoiyaConfiguration |
 	CnnReversingConfiguration |

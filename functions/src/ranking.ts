@@ -2,7 +2,7 @@
 
 import {prop, sortBy, sum} from 'remeda';
 import type {Athlon, Game, ReferenceRecord, Score} from '~/lib/schema.js';
-import {RankedScore, calculateGameRanking, calculateReferenceScore} from './lib/scores.js';
+import {RankedScore, calculateGameRanking, calculateReferenceScore, compareScoreRecords} from './lib/scores.js';
 
 // Pure ranking logic. Keep this file free of Firestore access so that it can be unit-tested.
 
@@ -145,17 +145,7 @@ export const calculateReferenceRecordRankings = (
 			const realScores = gameRealScores.get(gameId) ?? [];
 			const realMaxRawScore = gameRealMaxRawScore.get(gameId) ?? 0;
 
-			const rank = realScores.filter((s) => {
-				if (s.rawScore > refScore.rawScore) {
-					return true;
-				}
-				if (s.rawScore === refScore.rawScore) {
-					return game.tiebreakOrder === 'asc'
-						? s.tiebreakScore < refScore.tiebreakScore
-						: s.tiebreakScore > refScore.tiebreakScore;
-				}
-				return false;
-			}).length;
+			const rank = realScores.filter((s) => compareScoreRecords(s, refScore, game) < 0).length;
 
 			const point = calculateReferenceScore(
 				refScore.rawScore, rank, game.maxPoint, game.scoreConfiguration, realMaxRawScore,

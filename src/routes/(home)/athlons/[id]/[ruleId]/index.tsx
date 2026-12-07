@@ -271,6 +271,14 @@ const ScoreDescriptionSection = (props: {game: Game}) => {
 		const maxScorePoint = mp - maxRankPoint;
 		const rankDenominator = c.rankWeight === 1 ? '\\text{順位}' : `\\text{順位} + ${c.rankWeight - 1}`;
 
+		if (c.type === 'log-score-and-rank') {
+			return `<p>配点: 素点${maxScorePoint}点 + 順位点${maxRankPoint}点 = ${mp}点満点</p>
+<p>この競技は素点が小さいほど上位になります。</p>
+<p>$$\\text{素点点数} = ${maxScorePoint} \\times \\frac{${c.scoreWeight}}{\\log_{${c.logarithmBase}}\\left(\\frac{\\text{素点}}{${c.minRawScore}}\\right) + ${c.scoreWeight}}$$</p>
+<p>$$\\text{順位点} = ${maxRankPoint} \\times \\frac{${c.rankWeight}}{${rankDenominator}}$$</p>
+<p>（順位は1-indexed）</p>`;
+		}
+
 		if (c.rankRatio >= 1) {
 			return `<p>配点: ${mp}点満点（順位点のみ）</p>
 <p>$$\\text{獲得得点} = ${mp} \\times \\frac{${c.rankWeight}}{${rankDenominator}}$$</p>

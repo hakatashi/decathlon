@@ -15,6 +15,22 @@ function assert(condition: boolean): asserts condition is true {
 	}
 }
 
+/** Whether a lower raw score is better in the score configuration (the ranking is in ascending order of the raw score) */
+export const isLowerRawScoreBetter = (configuration: ScoreConfiguration) => configuration.type === 'log-score-and-rank';
+
+/**
+ * Compares two records for sorting from the best one: by the raw score in the order of the score configuration,
+ * then by the tiebreak score in the order of the game.
+ */
+export const compareScoreRecords = (
+	a: Pick<Score, 'rawScore' | 'tiebreakScore'>,
+	b: Pick<Score, 'rawScore' | 'tiebreakScore'>,
+	game: Pick<Game, 'tiebreakOrder' | 'scoreConfiguration'>,
+) => (
+	(isLowerRawScoreBetter(game.scoreConfiguration) ? a.rawScore - b.rawScore : b.rawScore - a.rawScore) ||
+	(a.tiebreakScore - b.tiebreakScore) * (game.tiebreakOrder === 'asc' ? 1 : -1)
+);
+
 export const calculateScore = (
 	rawScore: number,
 	rank: number,
@@ -41,6 +57,21 @@ export const calculateScore = (
 
 	if (configuration.type === 'timestamp') {
 		return rawScore * configuration.attenuationFactor ** rank;
+	}
+
+	if (configuration.type === 'log-score-and-rank') {
+		const maxRankPoint = maxPoint * configuration.rankRatio;
+		const maxScorePoint = maxPoint - maxRankPoint;
+
+		// A raw score below the minimum (which should not happen) gets the full score point
+		const ratio = Math.max(1, rawScore / configuration.minRawScore);
+		const logarithm = Math.log(ratio) / Math.log(configuration.logarithmBase);
+		const scorePoint = configuration.scoreWeight > 0
+			? maxScorePoint * configuration.scoreWeight / (logarithm + configuration.scoreWeight)
+			: 0;
+		const rankPoint = maxRankPoint * configuration.rankWeight / (rank + configuration.rankWeight);
+
+		return scorePoint + rankPoint;
 	}
 
 	assert(configuration.type === 'score-and-rank');
@@ -85,7 +116,7 @@ export interface RankedScore extends Score {
 export const calculateGameRanking = (game: Game, scores: Score[]) => {
 	const sortedScores = sortBy(
 		scores,
-		[prop('rawScore'), 'desc'],
+		[prop('rawScore'), isLowerRawScoreBetter(game.scoreConfiguration) ? 'asc' : 'desc'],
 		[prop('tiebreakScore'), game.tiebreakOrder],
 	);
 
