@@ -23,8 +23,19 @@
 	gap: 1rem;
 }
 
-.problemSubmitted {
-	border-color: #1976d2;
+.problemCorrect {
+	border-color: #2e7d32;
+	background: #f1f8f1;
+}
+
+.problemWrong {
+	border-color: #d32f2f;
+	background: #fdf3f3;
+}
+
+.currentScore {
+	font-size: 1.5rem;
+	font-variant-numeric: tabular-nums;
 }
 
 .problemHeader {
@@ -136,6 +147,15 @@
 	cursor: default;
 }
 
+.sliderTickMark {
+	position: absolute;
+	top: 8px;
+	width: 1px;
+	height: 12px;
+	background: #90a4ae;
+	transform: translateX(-50%);
+}
+
 .sliderTicks {
 	position: relative;
 	height: 1.25rem;
@@ -147,6 +167,14 @@
 	position: absolute;
 	transform: translateX(-50%);
 	white-space: nowrap;
+	font-size: 0.6875rem;
+}
+
+/* Labels of the ticks other than every 10^5 are hidden on narrow screens */
+@media (width < 720px) {
+	.sliderTickMinor {
+		display: none;
+	}
 }
 
 .inputs {
@@ -158,6 +186,27 @@
 
 .numberField {
 	width: 14rem;
+}
+
+.scientificField {
+	display: flex;
+	align-items: flex-start;
+	gap: 0.25rem;
+}
+
+.mantissaField {
+	width: 8rem;
+}
+
+.times {
+	padding-top: 0.5rem;
+	white-space: nowrap;
+}
+
+/* The exponent is written as a superscript of 10 */
+.exponentField {
+	width: 4.5rem;
+	margin-top: -0.5rem;
 }
 
 .submitRow {

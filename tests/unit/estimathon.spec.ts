@@ -1,11 +1,12 @@
 import {expect, test} from '@playwright/test';
 import {
 	calculateEstimathonScore,
-	calculateOptimisticEstimathonScore,
 	formatEstimathonNumber,
 	formatEstimathonNumberAuto,
 	getIntervalScore,
+	joinScientific,
 	parseEstimathonNumber,
+	splitScientific,
 } from '../../lib/estimathon.js';
 import {calculateGameRanking, calculateScore, compareScoreRecords} from '../../lib/scores.js';
 import type {EstimathonConfiguration, Game, Score, ScoreConfigurationLogScoreAndRank} from '../../src/lib/schema.js';
@@ -44,10 +45,6 @@ test('estimathon score doubles for each missed problem', () => {
 	expect(calculateEstimathonScore({...configuration, baseScore: 5}, {}).rawScore).toBe(40);
 });
 
-test('optimistic score assumes the submitted intervals are correct', () => {
-	expect(calculateOptimisticEstimathonScore(configuration, {a: {min: 1, max: 10}, b: {min: 1, max: 2}})).toBe((10 + 10 + 2) * 2);
-});
-
 test('numbers in both notations', () => {
 	expect(formatEstimathonNumber(1.5e-5, 'standard')).toBe('0.000015');
 	expect(formatEstimathonNumber(1.2e6, 'standard')).toBe('1200000');
@@ -62,6 +59,19 @@ test('numbers in both notations', () => {
 	expect(parseEstimathonNumber('1e999')).toBeNull();
 	expect(formatEstimathonNumberAuto(5.97e24)).toBe('5.97e+24');
 	expect(formatEstimathonNumberAuto(333)).toBe('333');
+});
+
+test('n × 10^m form', () => {
+	expect(splitScientific(1.2e6)).toEqual({mantissa: '1.2', exponent: '6'});
+	expect(splitScientific(0.00015)).toEqual({mantissa: '1.5', exponent: '-4'});
+	expect(splitScientific(3)).toEqual({mantissa: '3', exponent: '0'});
+	expect(joinScientific('1.2', '6')).toBe(1.2e6);
+	expect(joinScientific('3', '-5')).toBe(3e-5);
+	expect(joinScientific('12', '3')).toBe(12000);
+	expect(joinScientific('1.5', '−4')).toBe(1.5e-4);
+	expect(joinScientific('1.5', '0.5')).toBeNull();
+	expect(joinScientific('', '3')).toBeNull();
+	expect(joinScientific('1', '')).toBeNull();
 });
 
 const logConfiguration: ScoreConfigurationLogScoreAndRank = {

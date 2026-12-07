@@ -9,15 +9,17 @@ import styles from './estimathon.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {
 	calculateEstimathonScore,
-	calculateOptimisticEstimathonScore,
 	exponentToValue,
 	formatEstimathonNumber,
 	formatEstimathonNumberAuto,
 	getIntervalScore,
+	isInInterval,
 	isValidInterval,
+	joinScientific,
 	parseEstimathonNumber,
 	SLIDER_MAX_EXPONENT,
 	SLIDER_MIN_EXPONENT,
+	splitScientific,
 	valueToExponent,
 } from '~/../lib/estimathon';
 import type {Interval, NumberNotation} from '~/../lib/estimathon';
@@ -29,7 +31,8 @@ import type {EstimathonAnswers, EstimathonConfiguration, EstimathonProblem, Game
 import useParticipation from '~/lib/useParticipation';
 
 const SLIDER_STEP = 0.01;
-const SLIDER_TICKS = [-5, 0, 5, 10, 15];
+// A tick for every power of ten
+const SLIDER_TICKS = Array.from({length: SLIDER_MAX_EXPONENT - SLIDER_MIN_EXPONENT + 1}, (_, i) => SLIDER_MIN_EXPONENT + i);
 
 const DEFAULT_INTERVAL: Interval = {min: 1, max: 1000};
 
@@ -71,6 +74,9 @@ const RangeSlider = (props: RangeSliderProps) => {
 	return (
 		<div class={styles.slider}>
 			<div class={styles.sliderTrack}>
+				<For each={SLIDER_TICKS}>
+					{(tick) => <span class={styles.sliderTickMark} style={{left: `${toPercent(tick)}%`}}/>}
+				</For>
 				<div
 					class={styles.sliderRange}
 					style={{left: `${toPercent(minExponent())}%`, width: `${toPercent(maxExponent()) - toPercent(minExponent())}%`}}
@@ -104,7 +110,7 @@ const RangeSlider = (props: RangeSliderProps) => {
 			<div class={styles.sliderTicks}>
 				<For each={SLIDER_TICKS}>
 					{(tick) => (
-						<span class={styles.sliderTick} style={{left: `${toPercent(tick)}%`}}>
+						<span class={`${styles.sliderTick} ${tick % 5 === 0 ? '' : styles.sliderTickMinor}`} style={{left: `${toPercent(tick)}%`}}>
 							10<sup>{tick}</sup>
 						</span>
 					)}
@@ -122,13 +128,16 @@ interface NumberFieldProps {
 	onChange: (value: number) => void,
 }
 
-/** A text field for a positive number. The text is kept while it is edited and reformatted when the value changes elsewhere. */
-const NumberField = (props: NumberFieldProps) => {
-	const [text, setText] = createSignal(formatEstimathonNumber(props.value, props.notation));
+/**
+ * A text field for a positive number in the standard notation.
+ * The text is kept while it is edited and reformatted when the value changes elsewhere.
+ */
+const StandardNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
+	const [text, setText] = createSignal(formatEstimathonNumber(props.value, 'standard'));
 	let editing = false;
 
 	createEffect(() => {
-		const formatted = formatEstimathonNumber(props.value, props.notation);
+		const formatted = formatEstimathonNumber(props.value, 'standard');
 		if (!editing) {
 			setText(formatted);
 		}
@@ -157,7 +166,7 @@ const NumberField = (props: NumberFieldProps) => {
 			}}
 			onBlur={() => {
 				editing = false;
-				setText(formatEstimathonNumber(props.value, props.notation));
+				setText(formatEstimathonNumber(props.value, 'standard'));
 			}}
 			onChange={(_event, value) => {
 				setText(value);
@@ -169,6 +178,95 @@ const NumberField = (props: NumberFieldProps) => {
 		/>
 	);
 };
+
+/** Fields for a positive number in the form of n × 10^m, where n and m are edited separately */
+const ScientificNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
+	const initial = splitScientific(props.value);
+	const [mantissa, setMantissa] = createSignal(initial.mantissa);
+	const [exponent, setExponent] = createSignal(initial.exponent);
+	let editing = false;
+
+	const reformat = (value: number) => {
+		const parts = splitScientific(value);
+		setMantissa(parts.mantissa);
+		setExponent(parts.exponent);
+	};
+
+	createEffect(() => {
+		const {value} = props;
+		if (!editing) {
+			reformat(value);
+		}
+	});
+
+	const error = createMemo(() => {
+		const value = joinScientific(mantissa(), exponent());
+		if (value === null) {
+			return '数値を入力してください (指数は整数)';
+		}
+		return value > 0 ? null : '正の数を入力してください';
+	});
+
+	const update = (mantissaText: string, exponentText: string) => {
+		const value = joinScientific(mantissaText, exponentText);
+		if (value !== null && value > 0) {
+			props.onChange(value);
+		}
+	};
+
+	const handleFocus = () => {
+		editing = true;
+	};
+	const handleBlur = () => {
+		editing = false;
+		reformat(props.value);
+	};
+
+	return (
+		<div class={styles.scientificField}>
+			<TextField
+				class={styles.mantissaField}
+				size="small"
+				label={props.label}
+				value={mantissa()}
+				disabled={props.disabled}
+				error={error() !== null}
+				helperText={error() ?? ' '}
+				inputProps={{inputMode: 'decimal', 'aria-label': `${props.label}の仮数部`}}
+				onFocus={handleFocus}
+				onBlur={handleBlur}
+				onChange={(_event, value) => {
+					setMantissa(value);
+					update(value, exponent());
+				}}
+			/>
+			<span class={styles.times}>× 10</span>
+			<TextField
+				class={styles.exponentField}
+				size="small"
+				value={exponent()}
+				disabled={props.disabled}
+				error={error() !== null}
+				inputProps={{inputMode: 'numeric', 'aria-label': `${props.label}の指数部`}}
+				onFocus={handleFocus}
+				onBlur={handleBlur}
+				onChange={(_event, value) => {
+					setExponent(value);
+					update(mantissa(), value);
+				}}
+			/>
+		</div>
+	);
+};
+
+const NumberField = (props: NumberFieldProps) => (
+	<Show
+		when={props.notation === 'scientific'}
+		fallback={<StandardNumberField label={props.label} value={props.value} disabled={props.disabled} onChange={props.onChange}/>}
+	>
+		<ScientificNumberField label={props.label} value={props.value} disabled={props.disabled} onChange={props.onChange}/>
+	</Show>
+);
 
 interface ProblemCardProps {
 	problem: EstimathonProblem,
@@ -190,6 +288,14 @@ const ProblemCard = (props: ProblemCardProps) => {
 		props.submitted !== undefined && props.submitted.min === interval().min && props.submitted.max === interval().max
 	));
 	const canSubmit = createMemo(() => isValid() && !busy() && props.remainingSubmissions > 0 && !isSameAsSubmitted());
+	// Undefined if no interval has been submitted
+	const isCorrect = createMemo(() => (props.submitted ? isInInterval(props.problem.answer, props.submitted) : undefined));
+	const cardClass = createMemo(() => {
+		if (isCorrect() === undefined) {
+			return '';
+		}
+		return isCorrect() ? styles.problemCorrect : styles.problemWrong;
+	});
 
 	const handleSubmit = async (event: Event) => {
 		event.preventDefault();
@@ -199,8 +305,11 @@ const ProblemCard = (props: ProblemCardProps) => {
 		setBusy(true);
 		setMessage(null);
 		try {
-			await props.onSubmit(props.problem, interval());
-			setMessage({severity: 'success', text: '提出しました'});
+			const submitted = interval();
+			await props.onSubmit(props.problem, submitted);
+			setMessage(isInInterval(props.problem.answer, submitted)
+				? {severity: 'success', text: '提出しました。この区間は正解を含んでいます'}
+				: {severity: 'error', text: '提出しました。この区間は正解を含んでいません'});
 		} catch (reason) {
 			setMessage({severity: 'error', text: `提出できませんでした: ${String(reason)}`});
 		} finally {
@@ -209,13 +318,13 @@ const ProblemCard = (props: ProblemCardProps) => {
 	};
 
 	return (
-		<section class={`${styles.problem} ${props.submitted ? styles.problemSubmitted : ''}`}>
+		<section class={`${styles.problem} ${cardClass()}`}>
 			<div class={styles.problemHeader}>
 				<Typography variant="h5" component="h3">
 					{props.index + 1}. {props.problem.title}
 				</Typography>
-				<Show when={props.submitted} fallback={<Chip label="未提出" size="small"/>}>
-					<Chip label="提出済み" color="primary" size="small"/>
+				<Show when={isCorrect() !== undefined} fallback={<Chip label="未提出" size="small"/>}>
+					<Chip label={isCorrect() ? '正解を含む' : '正解を含まない'} color={isCorrect() ? 'success' : 'error'} size="small"/>
 				</Show>
 			</div>
 			<MarkdownWithMath content={props.problem.statement}/>
@@ -270,7 +379,8 @@ const ProblemCard = (props: ProblemCardProps) => {
 			<Show when={props.submitted}>
 				{(submitted) => (
 					<Typography variant="body2">
-						提出済みの区間: {formatInterval(submitted(), notation())} (スコア {formatScore(getIntervalScore(submitted()))})
+						提出済みの区間: {formatInterval(submitted(), notation())}
+						{' '}({isCorrect() ? `正解を含む・区間のスコア ${formatScore(getIntervalScore(submitted()))}` : '正解を含まない'})
 					</Typography>
 				)}
 			</Show>
@@ -384,7 +494,8 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 	const submissionCount = createMemo(() => answersData()?.data?.submissionCount ?? 0);
 	const remainingSubmissions = createMemo(() => Math.max(0, configuration().maxSubmissions - submissionCount()));
 	const answeredCount = createMemo(() => problems().filter((problem) => answers()[problem.id]).length);
-	const optimisticScore = createMemo(() => calculateOptimisticEstimathonScore(configuration(), answers()));
+	const currentScore = createMemo(() => calculateEstimathonScore(configuration(), answers()));
+	const correctCount = createMemo(() => currentScore().results.filter((result) => result.isCorrect).length);
 
 	const handleSubmit = async (problem: EstimathonProblem, interval: Interval) => {
 		const uid = authState.data?.uid;
@@ -421,17 +532,17 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
 	const isOver = createMemo(() => participation.isFinished() || isGameEnded());
 
-	// Once the run is over, the score is written to `scores` (it is not written during the run, since it tells whether the intervals are correct).
+	// The score is written to `scores` automatically once an interval is submitted.
 	// tiebreakScore is the seconds from the start to the last submission.
 	let lastWritten: string | null = null;
 	createEffect(() => {
 		const uid = authState.data?.uid;
 		const data = answersData()?.data;
 		const startedAt = participation.participation()?.startedAt?.toMillis();
-		if (!uid || !isOver() || !data?.updatedAt || startedAt === undefined || scoreData()?.loading !== false) {
+		if (!uid || !data?.updatedAt || startedAt === undefined || scoreData()?.loading !== false) {
 			return;
 		}
-		const {rawScore} = calculateEstimathonScore(configuration(), answers());
+		const {rawScore} = currentScore();
 		const tiebreakScore = Math.max(0, Math.round((data.updatedAt.toMillis() - startedAt) / 1000));
 		const stored = scoreData()?.data;
 		if (stored && stored.rawScore === rawScore && stored.tiebreakScore === tiebreakScore) {
@@ -454,7 +565,7 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 
 	createEffect(() => {
 		if (participation.isPlaying()) {
-			setHeaderText(`残り提出回数: ${remainingSubmissions()} / ${configuration().maxSubmissions}`);
+			setHeaderText(`スコア: ${formatScore(currentScore().rawScore)} / 残り提出回数: ${remainingSubmissions()}`);
 		} else {
 			setHeaderText('');
 		}
@@ -467,12 +578,12 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 				提出回数: <strong>{submissionCount()}</strong> / {configuration().maxSubmissions}
 				{' '}(残り {remainingSubmissions()} 回)・提出済みの問題: <strong>{answeredCount()}</strong> / {problems().length}
 			</Typography>
-			<Typography variant="body2">
-				提出した区間がすべて正解を含んでいた場合のスコア: <strong>{formatScore(optimisticScore())}</strong>
-				<Show when={answeredCount() < problems().length}> (未提出の問題は不正解として計算)</Show>
+			<Typography>
+				現在のスコア: <strong class={styles.currentScore}>{formatScore(currentScore().rawScore)}</strong>
+				{' '}= ({configuration().baseScore ?? 10} + {formatScore(currentScore().correctSum)}) × 2<sup>{currentScore().missedCount}</sup>
 			</Typography>
 			<Typography variant="body2" color="text.secondary">
-				スコアは制限時間の終了後 (または「終了」ボタンを押した後) に計算され、このページを開いているときに記録されます。
+				正解を含む区間: {correctCount()} 問・正解を含まない区間または未提出: {currentScore().missedCount} 問
 			</Typography>
 		</Paper>
 	);

@@ -59,27 +59,6 @@ export const calculateEstimathonScore = (
 	};
 };
 
-/**
- * The best score the participant can get with the current intervals, i.e. when all the submitted intervals are correct.
- * Problems without an interval count as wrong.
- */
-export const calculateOptimisticEstimathonScore = (
-	configuration: Pick<EstimathonConfiguration, 'problems' | 'baseScore'>,
-	answers: Record<string, Interval | undefined>,
-) => {
-	let sum = configuration.baseScore ?? DEFAULT_BASE_SCORE;
-	let unanswered = 0;
-	for (const problem of configuration.problems) {
-		const answer = answers[problem.id];
-		if (answer && isValidInterval(answer)) {
-			sum += getIntervalScore(answer);
-		} else {
-			unanswered++;
-		}
-	}
-	return sum * 2 ** unanswered;
-};
-
 /** Rounds a value to the given number of significant digits */
 export const roundToSignificantDigits = (value: number, digits = 3) => {
 	if (!Number.isFinite(value) || value === 0) {
@@ -122,5 +101,29 @@ export const parseEstimathonNumber = (text: string): number | null => {
 		return null;
 	}
 	const value = Number(normalized);
+	return Number.isFinite(value) ? value : null;
+};
+
+/**
+ * Splits a positive number into the mantissa n (1 <= n < 10) and the exponent m of n × 10^m, as strings for editing.
+ * The mantissa is rounded to 15 significant digits to hide floating point errors.
+ */
+export const splitScientific = (value: number) => {
+	if (!Number.isFinite(value) || value <= 0) {
+		return {mantissa: '', exponent: ''};
+	}
+	const [mantissa, exponent] = value.toExponential().split('e');
+	return {mantissa: String(Number(Number(mantissa).toPrecision(15))), exponent: String(Number(exponent))};
+};
+
+/** Joins the mantissa and the exponent written as n × 10^m. Returns null if either is invalid. The exponent must be an integer. */
+export const joinScientific = (mantissaText: string, exponentText: string): number | null => {
+	const mantissa = parseEstimathonNumber(mantissaText);
+	const exponent = exponentText.normalize('NFKC').replaceAll(/\s/g, '').replace(/^[−ー]/, '-');
+	if (mantissa === null || !(/^[+-]?\d+$/).test(exponent)) {
+		return null;
+	}
+	// Building the literal avoids the rounding error of mantissa * 10 ** exponent
+	const value = Number(`${mantissa}e${Number(exponent)}`);
 	return Number.isFinite(value) ? value : null;
 };
