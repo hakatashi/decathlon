@@ -14,6 +14,7 @@ import {
 	formatEstimathonNumberAuto,
 	getIntervalScore,
 	isInInterval,
+	isValidEnd,
 	isValidInterval,
 	joinScientific,
 	parseEstimathonNumber,
@@ -52,7 +53,7 @@ interface RangeSliderProps {
 	onChange: (interval: Interval) => void,
 }
 
-/** A slider with two thumbs on the logarithmic scale from 1e-5 to 1e15 */
+/** A slider with two thumbs on the logarithmic scale from 1 to 1e15 */
 const RangeSlider = (props: RangeSliderProps) => {
 	const minExponent = createMemo(() => valueToExponent(props.interval.min));
 	const maxExponent = createMemo(() => valueToExponent(props.interval.max));
@@ -129,7 +130,7 @@ interface NumberFieldProps {
 }
 
 /**
- * A text field for a positive number in the standard notation.
+ * A text field for a positive integer in the standard notation.
  * The text is kept while it is edited and reformatted when the value changes elsewhere.
  */
 const StandardNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
@@ -148,7 +149,7 @@ const StandardNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
 		if (value === null) {
 			return '数値を入力してください';
 		}
-		return value > 0 ? null : '正の数を入力してください';
+		return isValidEnd(value) ? null : '正の整数を入力してください';
 	});
 
 	return (
@@ -171,7 +172,7 @@ const StandardNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
 			onChange={(_event, value) => {
 				setText(value);
 				const parsed = parseEstimathonNumber(value);
-				if (parsed !== null && parsed > 0) {
+				if (parsed !== null && isValidEnd(parsed)) {
 					props.onChange(parsed);
 				}
 			}}
@@ -179,7 +180,7 @@ const StandardNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
 	);
 };
 
-/** Fields for a positive number in the form of n × 10^m, where n and m are edited separately */
+/** Fields for a positive integer in the form of n × 10^m, where n and m are edited separately */
 const ScientificNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
 	const initial = splitScientific(props.value);
 	const [mantissa, setMantissa] = createSignal(initial.mantissa);
@@ -204,12 +205,12 @@ const ScientificNumberField = (props: Omit<NumberFieldProps, 'notation'>) => {
 		if (value === null) {
 			return '数値を入力してください (指数は整数)';
 		}
-		return value > 0 ? null : '正の数を入力してください';
+		return isValidEnd(value) ? null : '正の整数を入力してください';
 	});
 
 	const update = (mantissaText: string, exponentText: string) => {
 		const value = joinScientific(mantissaText, exponentText);
-		if (value !== null && value > 0) {
+		if (value !== null && isValidEnd(value)) {
 			props.onChange(value);
 		}
 	};
@@ -383,7 +384,7 @@ const ProblemCard = (props: ProblemCardProps) => {
 				</div>
 				<div class={styles.submitRow}>
 					<Typography>
-						<Show when={intervalScore() !== null} fallback="最小値は最大値以下の正の数にしてください">
+						<Show when={intervalScore() !== null} fallback="最小値は最大値以下の正の整数にしてください">
 							この区間のスコア: <strong class={styles.intervalScore}>{formatScore(intervalScore() ?? 0)}</strong>
 							<span class={styles.formula}> (⌊最大値 / 最小値⌋)</span>
 						</Show>

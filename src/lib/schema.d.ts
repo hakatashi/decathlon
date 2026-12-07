@@ -812,7 +812,7 @@ export interface EstimathonConfiguration {
 	baseScore?: number,
 }
 
-/** An interval [min, max] submitted for a problem of estimathon */
+/** An interval [min, max] submitted for a problem of estimathon. Both ends are positive integers. */
 export interface EstimathonInterval {
 	min: number,
 	max: number,

@@ -1,9 +1,11 @@
 import {expect, test} from '@playwright/test';
 import {
 	calculateEstimathonScore,
+	exponentToValue,
 	formatEstimathonNumber,
 	formatEstimathonNumberAuto,
 	getIntervalScore,
+	isValidInterval,
 	joinScientific,
 	parseEstimathonNumber,
 	splitScientific,
@@ -14,7 +16,7 @@ import type {EstimathonConfiguration, Game, Score, ScoreConfigurationLogScoreAnd
 const configuration: Pick<EstimathonConfiguration, 'problems'> = {
 	problems: [
 		{id: 'a', title: 'A', statement: '', answer: 100},
-		{id: 'b', title: 'B', statement: '', answer: 0.5},
+		{id: 'b', title: 'B', statement: '', answer: 5},
 		{id: 'c', title: 'C', statement: '', answer: 3e9},
 	],
 };
@@ -31,7 +33,7 @@ test('estimathon score doubles for each missed problem', () => {
 	// All correct: 10 + 2 + 5 + 1
 	expect(calculateEstimathonScore(configuration, {
 		a: {min: 50, max: 100},
-		b: {min: 0.1, max: 0.5},
+		b: {min: 1, max: 5},
 		c: {min: 3e9, max: 3e9},
 	}).rawScore).toBe(18);
 
@@ -43,6 +45,16 @@ test('estimathon score doubles for each missed problem', () => {
 
 	// Nothing submitted
 	expect(calculateEstimathonScore({...configuration, baseScore: 5}, {}).rawScore).toBe(40);
+});
+
+test('both ends of an interval are positive integers', () => {
+	expect(isValidInterval({min: 1, max: 1})).toBe(true);
+	expect(isValidInterval({min: 1, max: 1e300})).toBe(true);
+	expect(isValidInterval({min: 0, max: 1})).toBe(false);
+	expect(isValidInterval({min: 1.5, max: 2})).toBe(false);
+	expect(isValidInterval({min: 1, max: 2.5})).toBe(false);
+	expect(isValidInterval({min: 3, max: 2})).toBe(false);
+	expect([0, 0.01, 0.3, 1.09, 15].map(exponentToValue)).toEqual([1, 1, 2, 12, 1e15]);
 });
 
 test('numbers in both notations', () => {

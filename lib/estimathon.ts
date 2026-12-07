@@ -3,7 +3,7 @@ import type {EstimathonConfiguration} from '~/lib/schema.js';
 export const DEFAULT_BASE_SCORE = 10;
 
 /** The range of the slider, in powers of ten */
-export const SLIDER_MIN_EXPONENT = -5;
+export const SLIDER_MIN_EXPONENT = 0;
 export const SLIDER_MAX_EXPONENT = 15;
 
 export interface Interval {
@@ -11,9 +11,10 @@ export interface Interval {
 	max: number,
 }
 
-export const isValidInterval = (interval: Interval) => (
-	Number.isFinite(interval.min) && Number.isFinite(interval.max) && interval.min > 0 && interval.max >= interval.min
-);
+/** Whether a value can be an end of an interval: a positive integer */
+export const isValidEnd = (value: number) => Number.isInteger(value) && value >= 1;
+
+export const isValidInterval = ({min, max}: Interval) => isValidEnd(min) && isValidEnd(max) && max >= min;
 
 /**
  * The score of an interval: floor(max / min).
@@ -67,7 +68,8 @@ export const roundToSignificantDigits = (value: number, digits = 3) => {
 	return Number(value.toPrecision(digits));
 };
 
-export const exponentToValue = (exponent: number) => roundToSignificantDigits(10 ** exponent);
+/** The value at a position of the slider: an integer of about 3 significant digits */
+export const exponentToValue = (exponent: number) => Math.round(roundToSignificantDigits(10 ** exponent));
 
 export const valueToExponent = (value: number) => Math.min(SLIDER_MAX_EXPONENT, Math.max(SLIDER_MIN_EXPONENT, Math.log10(value)));
 

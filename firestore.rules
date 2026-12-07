@@ -546,12 +546,18 @@ service cloud.firestore {
         return gameData().rule == /databases/$(database)/documents/gameRules/estimathon;
       }
 
+      // A positive integer. Every number of 2^53 or more is an integer, and may be too large for math.floor().
+      function isValidEstimathonEnd(value) {
+        return isFiniteNumber(value)
+          && value >= 1
+          && (value is int || value >= 9007199254740992 || math.floor(value) == value);
+      }
+
       function isValidEstimathonInterval(interval) {
         return interval.keys().hasOnly(['min', 'max', 'submittedAt'])
           && interval.keys().hasAll(['min', 'max', 'submittedAt'])
-          && isFiniteNumber(interval.min)
-          && isFiniteNumber(interval.max)
-          && interval.min > 0
+          && isValidEstimathonEnd(interval.min)
+          && isValidEstimathonEnd(interval.max)
           && interval.max >= interval.min
           && interval.submittedAt == request.time;
       }

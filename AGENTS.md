@@ -106,7 +106,7 @@ In the `cnn-reversing` game (`src/routes/arenas/cnn-reversing.tsx`), participant
 - The drawing and the evaluation history stay in `localStorage`, tagged with the run's `startedAt` so that data of a reset run is discarded. When the time is up, the best evaluation is submitted automatically, but only from a browser that has data of the run.
 
 ### Estimathon
-In the `estimathon` game (`src/routes/arenas/estimathon.tsx`, `gameRules/estimathon`), participants submit an interval [min, max] which should contain the answer of each estimation problem.
+In the `estimathon` game (`src/routes/arenas/estimathon.tsx`, `gameRules/estimathon`), participants submit an interval [min, max] of positive integers which should contain the answer of each estimation problem.
 
 - `EstimathonConfiguration` (`src/lib/schema.d.ts`) holds `problems[]` (`id`, `title`, `statement` in Markdown, `answer`, `source` and `sourceUrl` (the citation; only the name `source` is shown during the game, and the results link it to `sourceUrl`), `explanation`), `maxSubmissions` (in total over all the problems) and `baseScore` (default 10). Answers live in the configuration (participants are trusted) and are judged on the client (`lib/estimathon.ts`).
 - The run is managed by the generic participation (`Game.duration`). The latest interval of each problem is stored in `games/{gameId}/estimathonAnswers/{uid}`; each write submits one interval (`lastProblemId`) and increments `submissionCount`. `firestore.rules` accepts it only during the run and up to `maxSubmissions`.
