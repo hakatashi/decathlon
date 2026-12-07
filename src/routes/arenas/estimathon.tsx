@@ -339,9 +339,10 @@ const ProblemCard = (props: ProblemCardProps) => {
 				</Show>
 			</div>
 			<MarkdownWithMath content={props.problem.statement}/>
-			<Show when={props.problem.source || props.problem.sourceUrl}>
+			{/* Only the name is shown during the game; the link appears in the results */}
+			<Show when={props.problem.source}>
 				<Typography variant="body2" color="text.secondary">
-					出典: <SourceCitation problem={props.problem}/>
+					出典: {props.problem.source}
 				</Typography>
 			</Show>
 			<form class={styles.answerForm} onSubmit={handleSubmit}>
