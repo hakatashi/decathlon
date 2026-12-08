@@ -26,7 +26,16 @@ import {DEFAULT_MAX_DECOYS, getMeaningId, getRegistrationEndAt, MAX_MEANING_LENG
 import Doc from '~/components/Doc';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import type {Game, Score, TahoiyaConfiguration, TahoiyaGuessView, TahoiyaMeaning, TahoiyaWord, UseFireStoreReturn} from '~/lib/schema';
+import type {
+	Game,
+	Score,
+	TahoiyaConfiguration,
+	TahoiyaGuessView,
+	TahoiyaMeaning,
+	TahoiyaOverview,
+	TahoiyaWord,
+	UseFireStoreReturn,
+} from '~/lib/schema';
 
 const EXAMPLES = [
 	{ruby: 'たほいや', word: 'たほい屋', meaning: '静岡県などで、イノシシなどを追うための番小屋。'},
@@ -170,7 +179,162 @@ const WordRegistration = (props: WordRegistrationProps) => {
 	);
 };
 
-const RegistrationPhase = (props: {game: Game, gameId: string, uid: string, registrationEndAt: number}) => {
+const VoterList = (props: {userIds: string[], uid: string}) => (
+	<Show
+		when={props.userIds.length > 0}
+		fallback={<Typography variant="body2" color="text.secondary">投票した人はいません</Typography>}
+	>
+		<div class={styles.voters}>
+			<Typography variant="body2" color="text.secondary">投票した人:</Typography>
+			<For each={props.userIds}>
+				{(userId) => (
+					<span class={userId === props.uid ? styles.ownVoter : ''}>
+						<Username userId={userId} size="small"/>
+					</span>
+				)}
+			</For>
+		</div>
+	</Show>
+);
+
+type OverviewWord = TahoiyaOverview['words'][number];
+
+const OverviewWordCard = (props: {word: OverviewWord, index: number, uid: string}) => {
+	const ownMeaning = createMemo(() => props.word.meanings.find((meaning) => meaning.userId === props.uid));
+
+	return (
+		<Paper class={styles.word}>
+			<Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+				<Typography variant="body2" color="text.secondary">第{props.index + 1}問</Typography>
+				<Typography variant="h5" component="h3" fontWeight="bold">
+					「{props.word.ruby}」<Show when={props.word.word}>({props.word.word})</Show>
+				</Typography>
+			</Stack>
+			<Show when={ownMeaning()}>
+				{(meaning) => (
+					<Alert severity={meaning().voterIds.length > 0 ? 'success' : 'info'}>
+						<Show
+							when={meaning().voterIds.length > 0}
+							fallback="あなたの意味にはまだ誰も投票していません。"
+						>
+							<div class={styles.voters}>
+								<span>あなたの意味に投票した人 ({meaning().voterIds.length} 人):</span>
+								<For each={meaning().voterIds}>
+									{(userId) => <Username userId={userId} size="small"/>}
+								</For>
+							</div>
+						</Show>
+					</Alert>
+				)}
+			</Show>
+			<ul class={styles.choiceList}>
+				<li class={styles.trueChoice}>
+					<Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+						<Chip size="small" color="success" label="正しい意味"/>
+						<Chip size="small" variant="outlined" label={`${props.word.trueVoterIds.length} 票`}/>
+						<Show when={props.word.trueVoterIds.includes(props.uid)}>
+							<Chip size="small" color="primary" label="あなたの回答"/>
+						</Show>
+					</Stack>
+					<Typography variant="body2">{props.word.meaning}</Typography>
+					<Typography variant="caption" color="text.secondary">
+						出典:{' '}
+						<Show when={props.word.sourceUrl} fallback={props.word.source}>
+							{(url) => (
+								<Link href={url()} target="_blank" rel="noopener noreferrer">{props.word.source}</Link>
+							)}
+						</Show>
+					</Typography>
+					<VoterList userIds={props.word.trueVoterIds} uid={props.uid}/>
+				</li>
+				<For
+					each={props.word.meanings}
+					fallback={<Typography variant="body2" color="text.secondary">登録された意味はありません</Typography>}
+				>
+					{(meaning) => (
+						<li class={meaning.userId === props.uid ? styles.ownChoice : ''}>
+							<Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap">
+								<Username userId={meaning.userId} size="small"/>
+								<Show when={meaning.userId === props.uid}>
+									<Chip size="small" color="secondary" label="あなたの意味"/>
+								</Show>
+								<Chip size="small" variant="outlined" label={`${meaning.voterIds.length} 票`}/>
+								<Show when={meaning.voterIds.includes(props.uid)}>
+									<Chip size="small" color="primary" label="あなたの回答"/>
+								</Show>
+								<Typography variant="caption" color="text.secondary">選択肢として表示: {meaning.exposureCount} 回</Typography>
+							</Stack>
+							<Typography variant="body2">{meaning.meaning}</Typography>
+							<VoterList userIds={meaning.voterIds} uid={props.uid}/>
+						</li>
+					)}
+				</For>
+			</ul>
+		</Paper>
+	);
+};
+
+/** All the registered meanings and who picked which choice. Shown after answering, to game admins and after the game ends */
+const Overview = (props: {gameId: string, uid: string, isAdminPreview: boolean}) => {
+	const app = useFirebaseApp();
+	const functions = getFunctions(app);
+	const getTahoiyaOverview = httpsCallable<{gameId: string}, TahoiyaOverview>(functions, 'getTahoiyaOverview');
+
+	const [overview, setOverview] = createSignal<TahoiyaOverview | null>(null);
+	const [loading, setLoading] = createSignal(false);
+	const [error, setError] = createSignal<string | null>(null);
+
+	const load = async () => {
+		if (loading()) {
+			return;
+		}
+		setLoading(true);
+		setError(null);
+		try {
+			const result = await getTahoiyaOverview({gameId: props.gameId});
+			setOverview(result.data);
+		} catch (reason) {
+			setError(`読み込めませんでした: ${errorMessage(reason)}`);
+		} finally {
+			setLoading(false);
+		}
+	};
+
+	load();
+
+	return (
+		<Stack spacing={2}>
+			<Stack direction="row" spacing={2} alignItems="center" justifyContent="space-between">
+				<Typography variant="h5" component="h2">全参加者の意味と投票</Typography>
+				<Button variant="outlined" onClick={load} disabled={loading()}>
+					{loading() ? '読み込み中…' : '最新の情報に更新'}
+				</Button>
+			</Stack>
+			<Show when={props.isAdminPreview}>
+				<Alert severity="warning">
+					競技の管理者として閲覧しています。この情報は回答を送信した参加者にのみ表示されます。
+				</Alert>
+			</Show>
+			<Show when={error()}>
+				<Alert severity="error">{error()}</Alert>
+			</Show>
+			<Show when={overview()} fallback={<Show when={loading()}><CircularProgress/></Show>}>
+				{(data) => (
+					<>
+						<Typography variant="body2">
+							回答済みの参加者: {data().answeredCount} 人。投票の状況は回答が送信されるたびに変わります。
+						</Typography>
+						<For each={data().words}>
+							{(word, index) => <OverviewWordCard word={word} index={index()} uid={props.uid}/>}
+						</For>
+					</>
+				)}
+			</Show>
+		</Stack>
+	);
+};
+
+const RegistrationPhase = (props: {game: Game, gameId: string, uid: string, registrationEndAt: number, isGameAdmin: boolean}) => {
 	const config = createMemo(() => props.game.configuration as TahoiyaConfiguration);
 	const {meanings, loading} = useOwnMeanings(props.gameId, () => props.uid);
 
@@ -200,6 +364,9 @@ const RegistrationPhase = (props: {game: Game, gameId: string, uid: string, regi
 						/>
 					)}
 				</For>
+			</Show>
+			<Show when={props.isGameAdmin}>
+				<Overview gameId={props.gameId} uid={props.uid} isAdminPreview/>
 			</Show>
 		</Stack>
 	);
@@ -343,7 +510,7 @@ const Results = (props: ResultsProps) => (
 	</Stack>
 );
 
-const GuessPhase = (props: {game: Game, gameId: string, uid: string, isEnded: boolean}) => {
+const GuessPhase = (props: {game: Game, gameId: string, uid: string, isEnded: boolean, isGameAdmin: boolean}) => {
 	const app = useFirebaseApp();
 	const db = getFirestore(app);
 	const functions = getFunctions(app);
@@ -358,6 +525,15 @@ const GuessPhase = (props: {game: Game, gameId: string, uid: string, isEnded: bo
 	const [loading, setLoading] = createSignal(true);
 	const [busy, setBusy] = createSignal(false);
 	const [error, setError] = createSignal<string | null>(null);
+
+	// The overview is (re)loaded whenever the status of the caller changes, e.g. right after answering
+	const overviewKey = createMemo(() => {
+		if (loading()) {
+			return null;
+		}
+		const status = view()?.status ?? 'none';
+		return status === 'answered' || props.isGameAdmin || props.isEnded ? status : null;
+	});
 
 	const load = async (create: boolean) => {
 		setError(null);
@@ -436,6 +612,11 @@ const GuessPhase = (props: {game: Game, gameId: string, uid: string, isEnded: bo
 					</Paper>
 				</Match>
 			</Switch>
+			<Show when={overviewKey()} keyed>
+				{(status) => (
+					<Overview gameId={props.gameId} uid={props.uid} isAdminPreview={status !== 'answered' && !props.isEnded}/>
+				)}
+			</Show>
 		</Stack>
 	);
 };
@@ -456,6 +637,10 @@ const TahoiyaArena = (props: {game: Game, gameId: string}) => {
 		return endAt !== null && now() < endAt;
 	});
 	const isEnded = createMemo(() => Boolean(props.game.endAt && props.game.endAt.toMillis() <= now()));
+	const isGameAdmin = createMemo(() => {
+		const uid = authState.data?.uid;
+		return uid !== undefined && (props.game.admins ?? []).includes(uid);
+	});
 
 	createEffect(() => {
 		const endAt = registrationEndAt();
@@ -487,13 +672,14 @@ const TahoiyaArena = (props: {game: Game, gameId: string}) => {
 									gameId={props.gameId}
 									uid={uid()}
 									registrationEndAt={registrationEndAt() as number}
+									isGameAdmin={isGameAdmin()}
 								/>
 							</Match>
 							<Match when={!isGamePublished(props.game, now())}>
 								<Alert severity="info">この競技はまだ公開されていません。</Alert>
 							</Match>
 							<Match when>
-								<GuessPhase game={props.game} gameId={props.gameId} uid={uid()} isEnded={isEnded()}/>
+								<GuessPhase game={props.game} gameId={props.gameId} uid={uid()} isEnded={isEnded()} isGameAdmin={isGameAdmin()}/>
 							</Match>
 						</Switch>
 					)}

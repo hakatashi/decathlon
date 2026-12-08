@@ -1,5 +1,5 @@
 import {expect, test} from '@playwright/test';
-import {buildChoices, calculateTahoiyaRawScore, gradeAnswers, normalizeMeaning, selectDecoys, shuffle} from '../../lib/tahoiya.js';
+import {aggregateVotes, buildChoices, calculateTahoiyaRawScore, gradeAnswers, normalizeMeaning, selectDecoys, shuffle} from '../../lib/tahoiya.js';
 import type {DecoyCandidate} from '../../lib/tahoiya.js';
 
 const candidate = (userId: string, meaning: string): DecoyCandidate => ({id: `${userId}_w1`, userId, meaning});
@@ -60,4 +60,49 @@ test('gradeAnswers counts correct answers and picks', () => {
 	];
 	expect(gradeAnswers(questions, [1, 1, 0])).toEqual({correctCount: 1, pickedUserIds: ['b', 'a']});
 	expect(calculateTahoiyaRawScore(1, 2)).toBe(30);
+});
+
+test('aggregateVotes lists all meanings and the voters of each choice', () => {
+	const meanings = [
+		{userId: 'a', wordId: 'w1', meaning: 'x'},
+		{userId: 'b', wordId: 'w1', meaning: 'y'},
+		{userId: 'c', wordId: 'w1', meaning: 'never shown'},
+		{userId: 'a', wordId: 'w2', meaning: 'z'},
+	];
+	const guesses = [
+		{
+			userId: 'b',
+			questions: [
+				{wordId: 'w1', choices: [{text: 'x', userId: 'a'}, {text: 'true1', userId: null}]},
+				{wordId: 'w2', choices: [{text: 'true2', userId: null}, {text: 'z', userId: 'a'}]},
+			],
+			answers: [0, 1],
+		},
+		{
+			userId: 'c',
+			questions: [{wordId: 'w1', choices: [{text: 'y', userId: 'b'}, {text: 'true1', userId: null}]}],
+			answers: [1],
+		},
+		{
+			userId: 'd',
+			questions: [{wordId: 'w1', choices: [{text: 'x', userId: 'a'}, {text: 'deleted', userId: 'e'}]}],
+			answers: [1],
+		},
+		{
+			userId: 'f',
+			questions: [{wordId: 'w1', choices: [{text: 'x', userId: 'a'}, {text: 'true1', userId: null}]}],
+			answers: null,
+		},
+	];
+	const votes = aggregateVotes(['w1', 'w2'], meanings, guesses);
+	expect(votes.get('w1')).toEqual({
+		trueVoterIds: ['c'],
+		meanings: [
+			{userId: 'a', meaning: 'x', voterIds: ['b']},
+			{userId: 'e', meaning: 'deleted', voterIds: ['d']},
+			{userId: 'b', meaning: 'y', voterIds: []},
+			{userId: 'c', meaning: 'never shown', voterIds: []},
+		],
+	});
+	expect(votes.get('w2')).toEqual({trueVoterIds: [], meanings: [{userId: 'a', meaning: 'z', voterIds: ['b']}]});
 });

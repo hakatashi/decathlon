@@ -770,6 +770,37 @@ export type TahoiyaGuessView = {
 	}[],
 };
 
+/**
+ * Response of the `getTahoiyaOverview` callable function: all the registered meanings and who picked which choice.
+ * Available to participants who have answered, to game admins and to everyone after the game has ended.
+ */
+export interface TahoiyaOverview {
+
+	/** Number of participants who have answered */
+	answeredCount: number,
+	words: {
+		wordId: string,
+		ruby: string,
+		word: string,
+		meaning: string,
+		source: string,
+		sourceUrl: string | null,
+
+		/** Users who picked the true meaning */
+		trueVoterIds: string[],
+
+		/** Meanings registered by participants, most picked first */
+		meanings: {
+			userId: string,
+			meaning: string,
+
+			/** Number of times the meaning has been shown as a choice */
+			exposureCount: number,
+			voterIds: string[],
+		}[],
+	}[],
+}
+
 /** Stored at games/{gameId}/submissions/{submissionId} (`gameRules/problem-solving`). Judged by the client. */
 export interface ProblemSolvingSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,

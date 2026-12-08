@@ -74,3 +74,19 @@
 	border-color: #2e7d32;
 	background: #f1f8f1;
 }
+
+.choiceList > li.ownChoice {
+	border-color: #7b1fa2;
+	background: #f8f1fb;
+}
+
+.voters {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 0.25rem 0.75rem;
+}
+
+.ownVoter {
+	font-weight: bold;
+}
