@@ -15,7 +15,18 @@ interface Props {
 	sx?: SxProps,
 	noIcon?: boolean,
 	display?: 'block' | 'inline',
+
+	/** Maximum number of characters to display; the rest is omitted. Defaults to 15. Pass Infinity to show everything. */
+	maxLength?: number,
 }
+
+const truncateName = (name: string, maxLength: number) => {
+	const chars = Array.from(name);
+	if (chars.length <= maxLength) {
+		return name;
+	}
+	return `${chars.slice(0, maxLength).join('')}…`;
+};
 
 const Username = (providedProps: Props) => {
 	const props = mergeProps({
@@ -23,6 +34,7 @@ const Username = (providedProps: Props) => {
 		direction: 'row' as const,
 		noIcon: false,
 		display: 'block',
+		maxLength: 15,
 	}, providedProps);
 
 	const app = useFirebaseApp();
@@ -76,7 +88,7 @@ const Username = (providedProps: Props) => {
 							{(accessory) => accessory}
 						</Show>
 					</div>
-					<span>{user.displayName}</span>
+					<span title={user.displayName}>{truncateName(user.displayName, props.maxLength)}</span>
 				</Stack>
 			)}
 		</Doc>
