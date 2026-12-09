@@ -1,0 +1,143 @@
+.root {
+	display: flex;
+	flex-direction: column;
+	align-items: flex-start;
+	gap: 1.5rem;
+	max-width: 100%;
+}
+
+.matrix {
+	display: grid;
+	grid-template-columns: repeat(3, auto);
+	gap: 1.25rem;
+	max-width: 100%;
+}
+
+.board {
+	display: grid;
+	grid-template-columns: repeat(var(--columns), var(--cell));
+	grid-auto-rows: var(--cell);
+	gap: 1px;
+	background: #000;
+	border: 3px solid #000;
+	align-self: start;
+	justify-self: start;
+}
+
+.normal {
+	--cell: min(2rem, calc((100vw - 7rem) / (3 * var(--columns))));
+}
+
+.small {
+	--cell: 0.9rem;
+
+	border-width: 2px;
+}
+
+.large {
+	--cell: min(3rem, calc((100vw - 4rem) / var(--columns)));
+
+	touch-action: none;
+	user-select: none;
+}
+
+.hidden {
+	background: #5b9bd5;
+}
+
+.answerBoard {
+	outline: 3px solid #1976d2;
+	outline-offset: 3px;
+}
+
+.cell {
+	position: relative;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	background: #fff;
+	border: none;
+	padding: 0;
+	font: inherit;
+	font-size: calc(var(--cell) * 0.5);
+	line-height: 1;
+	color: #000;
+	-webkit-tap-highlight-color: transparent;
+}
+
+.hidden .cell {
+	background: transparent;
+}
+
+button.cell:not(:disabled) {
+	cursor: pointer;
+}
+
+.unfilled {
+	color: #555;
+}
+
+.cellImage {
+	width: 100%;
+	height: 100%;
+	object-fit: contain;
+	pointer-events: none;
+}
+
+.editor {
+	display: flex;
+	flex-direction: column;
+	gap: 0.75rem;
+}
+
+.palette {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.75rem;
+}
+
+.paletteItem {
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	gap: 0.25rem;
+	padding: 0.25rem 0.5rem;
+	font: inherit;
+	color: inherit;
+	background: none;
+	border: 2px solid transparent;
+	border-radius: 4px;
+}
+
+button.paletteItem {
+	cursor: pointer;
+}
+
+.paletteItemSelected {
+	border-color: #1976d2;
+	background: #e3f2fd;
+}
+
+.swatch {
+	width: 2.25rem;
+	height: 2.25rem;
+	border: 3px solid #000;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	overflow: hidden;
+	background: #fff;
+	font-size: 1.1rem;
+	line-height: 1;
+}
+
+.swatchLabel {
+	font-size: 0.875rem;
+}
+
+.actions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 0.5rem;
+}

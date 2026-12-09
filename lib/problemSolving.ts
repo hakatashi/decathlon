@@ -1,4 +1,4 @@
-import type {ProblemSolvingConfiguration, ProblemSolvingNormalizer, ProblemSolvingProblem, ProblemSolvingValidator} from '~/lib/schema.js';
+import type {ProblemSolvingConfiguration, ProblemSolvingMatrix, ProblemSolvingNormalizer, ProblemSolvingProblem, ProblemSolvingValidator} from '~/lib/schema.js';
 
 export const DEFAULT_NORMALIZER: ProblemSolvingNormalizer = 'nfkc-ignore-space';
 
@@ -74,6 +74,39 @@ export const isCorrectAnswer = async (normalized: string, problem: Pick<ProblemS
 	}
 	const hash = await sha256Hex(normalized);
 	return (problem.answerHashes ?? []).some((answerHash) => answerHash.toLowerCase() === hash);
+};
+
+/** Number of the boards in each row and column of a matrix reasoning problem */
+export const MATRIX_SIZE = 3;
+
+/** Character of a cell which is not filled yet in the answer string */
+const UNFILLED_CELL = '?';
+
+/** Number of the cells of a board (= the length of the answer) */
+export const countMatrixBoardCells = (matrix: ProblemSolvingMatrix) => matrix.boardRows * matrix.boardColumns;
+
+/** Answer string of a matrix: the symbol values of the cells of the answer board in row-major order */
+export const serializeMatrixAnswer = (values: (string | null)[]) => values.map((value) => value ?? UNFILLED_CELL).join('');
+
+/** Cell values of a board string (or an answer string). Missing or unfilled cells are null */
+export const parseMatrixBoard = (board: string, matrix: ProblemSolvingMatrix): (string | null)[] => {
+	const chars = Array.from(board);
+	return Array.from({length: countMatrixBoardCells(matrix)}, (_, index) => {
+		const char = chars[index];
+		return char === undefined || char === UNFILLED_CELL ? null : char;
+	});
+};
+
+/** Returns the reason if the cells cannot be submitted, or null */
+export const validateMatrixAnswer = (values: (string | null)[], matrix: ProblemSolvingMatrix): string | null => {
+	if (values.length !== countMatrixBoardCells(matrix) || values.some((value) => value === null)) {
+		return 'すべてのマスを埋めてください';
+	}
+	const symbolValues = new Set(matrix.symbols.map((symbol) => symbol.value));
+	if (values.some((value) => value === null || !symbolValues.has(value))) {
+		return '選択肢にない記号が含まれています';
+	}
+	return null;
 };
 
 export interface ScoringSubmission {
