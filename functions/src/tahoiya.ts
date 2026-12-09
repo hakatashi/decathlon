@@ -9,15 +9,18 @@ import type {
 	TahoiyaGuess,
 	TahoiyaGuessView,
 	TahoiyaMeaning,
+	TahoiyaOverview,
 	TahoiyaSecret,
 	TahoiyaState,
 } from '~/lib/schema.js';
 import {db} from './firebase.js';
 import {isGamePublished} from './lib/advent.js';
 import {
+	aggregateVotes,
 	buildChoices,
 	calculateTahoiyaRawScore,
 	DEFAULT_MAX_DECOYS,
+	getMeaningId,
 	getRegistrationEndAt,
 	gradeAnswers,
 	selectDecoys,
@@ -29,6 +32,7 @@ const getRefs = (gameId: string, uid: string) => ({
 	guess: db.doc(`games/${gameId}/tahoiyaGuesses/${uid}`) as DocumentReference<TahoiyaGuess>,
 	state: db.doc(`games/${gameId}/tahoiyaState/state`) as DocumentReference<TahoiyaState>,
 	meanings: db.collection(`games/${gameId}/tahoiyaMeanings`) as CollectionReference<TahoiyaMeaning>,
+	guesses: db.collection(`games/${gameId}/tahoiyaGuesses`) as CollectionReference<TahoiyaGuess>,
 });
 
 const parseRequest = (data: unknown, uid: string | undefined) => {
@@ -228,4 +232,67 @@ export const submitTahoiyaGuess = onCall((request): Promise<TahoiyaGuessView> =>
 
 		return buildView(answeredGuess, {config, secret, state: {exposures: state?.exposures ?? {}, correctCounts, pickedCounts}});
 	});
+});
+
+/**
+ * Returns all the registered meanings and who picked which choice.
+ * Available to participants who have answered, to game admins and to everyone after the game has ended.
+ */
+export const getTahoiyaOverview = onCall(async (request): Promise<TahoiyaOverview> => {
+	const {gameId, uid} = parseRequest(request.data, request.auth?.uid);
+	const refs = getRefs(gameId, uid);
+
+	const game = (await refs.game.get()).data();
+	if (!game || game.rule.path !== 'gameRules/tahoiya') {
+		throw new HttpsError('not-found', '競技が見つかりません');
+	}
+	const athlon = (await (db.doc(game.athlon.path) as DocumentReference<Athlon>).get()).data();
+	const config = game.configuration as TahoiyaConfiguration;
+
+	const now = Date.now();
+	const isGameAdmin = game.admins?.includes(uid) === true;
+	const isEnded = Boolean(game.endAt && game.endAt.toMillis() <= now) || (athlon !== undefined && athlon.endAt.toMillis() <= now);
+	if (!isGameAdmin && !isEnded) {
+		const ownGuess = (await refs.guess.get()).data();
+		if (!ownGuess || ownGuess.answers === null) {
+			throw new HttpsError('permission-denied', '回答を送信すると閲覧できます');
+		}
+	}
+
+	const [secretSnapshot, stateSnapshot, meaningsSnapshot, guessesSnapshot] = await Promise.all([
+		refs.secret.get(),
+		refs.state.get(),
+		refs.meanings.get(),
+		refs.guesses.get(),
+	]);
+	const secret = secretSnapshot.data();
+	const exposures = stateSnapshot.data()?.exposures ?? {};
+	const guesses = guessesSnapshot.docs.map((guess) => guess.data());
+
+	const votes = aggregateVotes(
+		config.words.map((word) => word.id),
+		meaningsSnapshot.docs.map((meaning) => meaning.data()),
+		guesses,
+	);
+
+	return {
+		answeredCount: guesses.filter((guess) => guess.answers !== null).length,
+		words: config.words.map((word) => {
+			const secretWord = secret?.words.find(({id}) => id === word.id);
+			const wordVotes = votes.get(word.id);
+			return {
+				wordId: word.id,
+				ruby: word.ruby,
+				word: secretWord?.word ?? '',
+				meaning: secretWord?.meaning ?? '',
+				source: secretWord?.source ?? '',
+				sourceUrl: secretWord?.sourceUrl ?? null,
+				trueVoterIds: wordVotes?.trueVoterIds ?? [],
+				meanings: (wordVotes?.meanings ?? []).map((meaning) => ({
+					...meaning,
+					exposureCount: exposures[getMeaningId(meaning.userId, word.id)] ?? 0,
+				})),
+			};
+		}),
+	};
 });

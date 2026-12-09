@@ -113,3 +113,62 @@ export const gradeAnswers = (questions: {choices: TahoiyaChoice[]}[], answers: n
 	}
 	return {correctCount, pickedUserIds};
 };
+
+export interface OverviewMeaning {
+	userId: string,
+	wordId: string,
+	meaning: string,
+}
+
+export interface OverviewGuess {
+	userId: string,
+	questions: {wordId: string, choices: TahoiyaChoice[]}[],
+	answers: number[] | null,
+}
+
+/**
+ * Aggregates, for each word, all the registered meanings and who picked which choice in the answered guesses.
+ * A picked meaning that is no longer registered is listed with the text shown in the choice.
+ */
+export const aggregateVotes = (wordIds: string[], meanings: OverviewMeaning[], guesses: OverviewGuess[]) => {
+	const words = new Map(wordIds.map((wordId) => [wordId, {
+		trueVoterIds: [] as string[],
+		meanings: new Map<string, {userId: string, meaning: string, voterIds: string[]}>(),
+	}]));
+
+	for (const [wordId, word] of words) {
+		for (const meaning of meanings) {
+			if (meaning.wordId === wordId) {
+				word.meanings.set(meaning.userId, {userId: meaning.userId, meaning: meaning.meaning, voterIds: []});
+			}
+		}
+	}
+
+	for (const guess of guesses) {
+		if (guess.answers === null) {
+			continue;
+		}
+		for (const [index, question] of guess.questions.entries()) {
+			const word = words.get(question.wordId);
+			const choice = question.choices[guess.answers[index]];
+			if (word === undefined || choice === undefined) {
+				continue;
+			}
+			if (choice.userId === null) {
+				word.trueVoterIds.push(guess.userId);
+				continue;
+			}
+			let entry = word.meanings.get(choice.userId);
+			if (entry === undefined) {
+				entry = {userId: choice.userId, meaning: choice.text, voterIds: []};
+				word.meanings.set(choice.userId, entry);
+			}
+			entry.voterIds.push(guess.userId);
+		}
+	}
+
+	return new Map([...words].map(([wordId, word]) => [wordId, {
+		trueVoterIds: word.trueVoterIds,
+		meanings: [...word.meanings.values()].sort((a, b) => b.voterIds.length - a.voterIds.length),
+	}]));
+};
