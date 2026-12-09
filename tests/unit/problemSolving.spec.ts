@@ -1,6 +1,16 @@
 import {expect, test} from '@playwright/test';
-import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, sha256Hex, validateAnswer} from '../../lib/problemSolving.js';
-import type {ProblemSolvingConfiguration} from '../../src/lib/schema.js';
+import {
+	calculateProblemSolvingScore,
+	countMatrixBoardCells,
+	isCorrectAnswer,
+	normalizeAnswer,
+	parseMatrixBoard,
+	serializeMatrixAnswer,
+	sha256Hex,
+	validateAnswer,
+	validateMatrixAnswer,
+} from '../../lib/problemSolving.js';
+import type {ProblemSolvingConfiguration, ProblemSolvingMatrix} from '../../src/lib/schema.js';
 
 test('normalizers', () => {
 	expect(normalizeAnswer(' Ａｂｃ １２３ ', 'nfkc-ignore-space')).toBe('Abc123');
@@ -92,4 +102,23 @@ test('score: submissions after the deadline are ignored and unsolved gives zero'
 	});
 	expect(result.rawScore).toBe(0);
 	expect(result.tiebreakScore).toBe(0);
+});
+
+test('matrix answers', () => {
+	const matrix: ProblemSolvingMatrix = {
+		boardRows: 2,
+		boardColumns: 3,
+		boards: Array.from({length: 8}, () => '000000'),
+		symbols: [{value: '0', label: '白'}, {value: '1', label: '黒'}],
+	};
+	expect(countMatrixBoardCells(matrix)).toBe(6);
+	expect(serializeMatrixAnswer(['0', '1', '0', '0', '1', '1'])).toBe('010011');
+	expect(serializeMatrixAnswer(['0', null, '1'])).toBe('0?1');
+	expect(parseMatrixBoard('010011', matrix)).toEqual(['0', '1', '0', '0', '1', '1']);
+	expect(parseMatrixBoard('0?1', matrix)).toEqual(['0', null, '1', null, null, null]);
+	expect(parseMatrixBoard('', matrix)).toEqual([null, null, null, null, null, null]);
+	expect(validateMatrixAnswer(['0', '1', '0', '0', '1', '1'], matrix)).toBeNull();
+	expect(validateMatrixAnswer(['0', '1', '0', '0', '1', null], matrix)).not.toBeNull();
+	expect(validateMatrixAnswer(['0', '1'], matrix)).not.toBeNull();
+	expect(validateMatrixAnswer(['0', '1', '0', '0', '1', '2'], matrix)).not.toBeNull();
 });

@@ -375,9 +375,15 @@ service cloud.firestore {
           && get(/databases/$(database)/documents/games/$(gameId)/participations/$(request.auth.uid)).data.status == 'finished';
       }
 
-      // The answer is judged by the client (the correct answers are in the game configuration, participants are trusted)
-      function isValidProblemSolvingSubmission(submission, game) {
-        return submission.keys().hasOnly(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
+      // The answer is judged by the client (the correct answers are in the game configuration, participants are trusted).
+      // With `configuration.singleAttempt`, the id is fixed to `{uid}_{problemId}`, so that only one submission per problem
+      // can be created (no update is allowed for problem-solving submissions).
+      function isValidProblemSolvingSubmission(submission, game, submissionId) {
+        return (
+            !game.get('configuration', {}).get('singleAttempt', false)
+            || submissionId == submission.userId + '_' + submission.problemId
+          )
+          && submission.keys().hasOnly(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
           && submission.keys().hasAll(['athlon', 'userId', 'problemId', 'answer', 'status', 'createdAt'])
           && submission.athlon is path
           && game.athlon == submission.athlon
@@ -477,7 +483,7 @@ service cloud.firestore {
             ) ||
             (
               isProblemSolvingGame() &&
-              isValidProblemSolvingSubmission(request.resource.data, gameData())
+              isValidProblemSolvingSubmission(request.resource.data, gameData(), submissionId)
             )
           )
         );

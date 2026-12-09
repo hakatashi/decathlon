@@ -588,6 +588,43 @@ export interface ProblemSolvingAttachment {
 	url: string,
 }
 
+/** A symbol which can be put in a cell of a board of a matrix reasoning problem (e.g. white, black and gray) */
+export interface ProblemSolvingMatrixSymbol {
+
+	/** A single character which represents the symbol in the boards and in the answer string (e.g. `0`) */
+	value: string,
+
+	/** Name of the symbol shown in the palette (and the alternative text of `image`) */
+	label: string,
+
+	/** CSS color with which the cell is filled */
+	color?: string,
+
+	/** URL of an image drawn in the cell (on `color`, if any) */
+	image?: string,
+}
+
+/**
+ * A matrix reasoning problem: 3x3 boards (grids of cells) are arranged in 3 rows and 3 columns, and the participant
+ * fills all the cells of the hidden bottom-right board.
+ * The answer is the `value` of the symbols of its cells in row-major order (e.g. `000000010` for a 3x3 board).
+ */
+export interface ProblemSolvingMatrix {
+
+	/** Number of the rows of the cells of each board */
+	boardRows: number,
+
+	/** Number of the columns of the cells of each board */
+	boardColumns: number,
+
+	/**
+	 * The 8 boards other than the bottom-right one, in row-major order. Each board is the values of its cells in row-major
+	 * order (`boardRows` x `boardColumns` characters). null is a board hidden from the participants.
+	 */
+	boards: (string | null)[],
+	symbols: ProblemSolvingMatrixSymbol[],
+}
+
 export interface ProblemSolvingProblem {
 	id: string,
 	title: string,
@@ -619,10 +656,19 @@ export interface ProblemSolvingProblem {
 
 	/** 簡単な解説 (Markdown。長くても数行。例: 正解の単語の自然な表記)。正解するか競技が終わるまで表示されない */
 	explanation?: string,
+
+	/** Matrix reasoning problem. The answer is entered by filling the matrix instead of the text field */
+	matrix?: ProblemSolvingMatrix,
 }
 
 export interface ProblemSolvingConfiguration {
 	enabled?: boolean,
+
+	/**
+	 * Allow only one submission per problem. Submissions are then stored at `submissions/{uid}_{problemId}`, which is create-only.
+	 * Defaults to false
+	 */
+	singleAttempt?: boolean,
 
 	/** 誤答 1 回あたりの最終正解時間への加算秒数 (0 ならペナルティなし)。省略時は 0 */
 	wrongPenaltySeconds?: number,

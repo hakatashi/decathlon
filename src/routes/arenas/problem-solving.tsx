@@ -8,12 +8,22 @@ import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'soli
 import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './problem-solving.module.css';
 import {getParticipationDeadline, isGamePublished} from '~/../lib/advent';
-import {calculateProblemSolvingScore, isCorrectAnswer, normalizeAnswer, validateAnswer} from '~/../lib/problemSolving';
+import {
+	calculateProblemSolvingScore,
+	countMatrixBoardCells,
+	isCorrectAnswer,
+	normalizeAnswer,
+	parseMatrixBoard,
+	serializeMatrixAnswer,
+	validateAnswer,
+	validateMatrixAnswer,
+} from '~/../lib/problemSolving';
 import type {ProblemResult} from '~/../lib/problemSolving';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
+import ProblemSolvingMatrix, {MatrixBoard} from '~/components/ProblemSolvingMatrix';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {Game, GameParticipation, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
@@ -38,6 +48,12 @@ interface ProblemCardProps {
 	wrongCount: number,
 	openedHintIds: Set<string>,
 
+	/** Only one submission is allowed for each problem */
+	singleAttempt: boolean,
+
+	/** The latest submitted answer to the problem, if any */
+	lastAnswer: string | null,
+
 	/** 競技が終了していて、提出やヒントの操作ができない */
 	readOnly: boolean,
 	onSubmit: (problem: ProblemSolvingProblem, answer: string) => Promise<'correct' | 'wrong'>,
@@ -50,25 +66,52 @@ const ProblemCard = (props: ProblemCardProps) => {
 	const [message, setMessage] = createSignal<{severity: 'success' | 'error', text: string} | null>(null);
 	const [error, setError] = createSignal<string | null>(null);
 
-	const normalized = createMemo(() => normalizeAnswer(answer(), props.problem.normalizer));
+	const [matrixValues, setMatrixValues] = createSignal<(string | null)[]>(
+		props.problem.matrix ? Array.from({length: countMatrixBoardCells(props.problem.matrix)}, () => null) : [],
+	);
+
+	// For a matrix problem, the answer is built from the cells
+	const answerText = createMemo(() => (props.problem.matrix ? serializeMatrixAnswer(matrixValues()) : answer()));
+	const normalized = createMemo(() => normalizeAnswer(answerText(), props.problem.normalizer));
 	// 何も入力していないうちは警告を出さない
-	const invalidReason = createMemo(() => validateAnswer(normalized(), props.problem.validator, props.problem.normalizer));
+	const invalidReason = createMemo(() => {
+		if (props.problem.matrix) {
+			return validateMatrixAnswer(matrixValues(), props.problem.matrix);
+		}
+		return validateAnswer(normalized(), props.problem.validator, props.problem.normalizer);
+	});
 	const isSolved = createMemo(() => props.result !== undefined);
-	const canSubmit = createMemo(() => !props.readOnly && !isSolved() && !busy() && invalidReason() === null);
+
+	// With single attempts, a wrong answer also closes the problem
+	const isAttemptUsed = createMemo(() => props.singleAttempt && props.lastAnswer !== null);
+	const isClosed = createMemo(() => props.readOnly || isSolved() || isAttemptUsed());
+	const canSubmit = createMemo(() => !isClosed() && !busy() && invalidReason() === null);
+
+	// Cells shown in the matrix: the participant's own answer while editing, and the submitted one afterwards
+	const shownMatrixValues = (matrix: NonNullable<ProblemSolvingProblem['matrix']>) => {
+		if (!isClosed()) {
+			return matrixValues();
+		}
+		return parseMatrixBoard(props.lastAnswer ?? '', matrix);
+	};
 
 	const handleSubmit = async (event: Event) => {
 		event.preventDefault();
 		if (!canSubmit()) {
 			return;
 		}
+		if (props.singleAttempt && !confirm('この問題に回答できるのは 1 回だけです。この回答を提出しますか？')) {
+			return;
+		}
 		setBusy(true);
 		setError(null);
 		try {
-			const status = await props.onSubmit(props.problem, answer());
+			const status = await props.onSubmit(props.problem, answerText());
 			setAnswer('');
+			const hasPenalty = props.wrongPenaltySeconds > 0 && !props.singleAttempt;
 			setMessage(status === 'correct'
 				? {severity: 'success', text: '正解です！'}
-				: {severity: 'error', text: props.wrongPenaltySeconds > 0 ? `不正解です (ペナルティ +${props.wrongPenaltySeconds}秒)` : '不正解です'});
+				: {severity: 'error', text: hasPenalty ? `不正解です (ペナルティ +${props.wrongPenaltySeconds}秒)` : '不正解です'});
 		} catch (reason) {
 			setError(`提出できませんでした: ${String(reason)}`);
 		} finally {
@@ -97,10 +140,23 @@ const ProblemCard = (props: ProblemCardProps) => {
 				<Show when={isSolved()}>
 					<Chip label="正解" color="success" size="small"/>
 				</Show>
+				<Show when={!isSolved() && isAttemptUsed()}>
+					<Chip label="不正解" color="error" size="small"/>
+				</Show>
 			</div>
 			<MarkdownWithMath content={props.problem.statement}/>
 			<Show when={props.problem.image}>
 				<img class={styles.image} src={props.problem.image} alt={`${props.problem.title}の画像`}/>
+			</Show>
+			<Show when={props.problem.matrix}>
+				{(matrix) => (
+					<ProblemSolvingMatrix
+						matrix={matrix()}
+						values={shownMatrixValues(matrix())}
+						editable={!isClosed()}
+						onChange={setMatrixValues}
+					/>
+				)}
 			</Show>
 			<Show when={(props.problem.attachments?.length ?? 0) > 0}>
 				<div class={styles.attachments}>
@@ -138,7 +194,7 @@ const ProblemCard = (props: ProblemCardProps) => {
 											<Button
 												size="small"
 												variant="outlined"
-												disabled={isSolved()}
+												disabled={isClosed()}
 												onClick={() => handleOpenHint(hint.id, hint.title, hint.penaltySeconds)}
 											>
 												ヒントを開く
@@ -155,9 +211,19 @@ const ProblemCard = (props: ProblemCardProps) => {
 				</Stack>
 			</Show>
 			<Show when={props.readOnly ? (props.problem.answers?.length ?? 0) > 0 : null}>
-				<Typography variant="body2">正解: {props.problem.answers?.join(' / ')}</Typography>
+				<Show
+					when={props.problem.matrix}
+					fallback={<Typography variant="body2">正解: {props.problem.answers?.join(' / ')}</Typography>}
+				>
+					{(matrix) => (
+						<div>
+							<Typography variant="subtitle2">正解</Typography>
+							<MatrixBoard matrix={matrix()} cells={parseMatrixBoard(props.problem.answers?.[0] ?? '', matrix())} size="small" label="正解の盤面"/>
+						</div>
+					)}
+				</Show>
 			</Show>
-			<Show when={(props.readOnly || isSolved()) ? props.problem.explanation : null}>
+			<Show when={isClosed() ? props.problem.explanation : null}>
 				{(explanation) => (
 					<div>
 						<Typography variant="subtitle2">解説</Typography>
@@ -165,22 +231,40 @@ const ProblemCard = (props: ProblemCardProps) => {
 					</div>
 				)}
 			</Show>
-			<Show when={!props.readOnly && !isSolved()}>
+			<Show when={!isClosed()}>
 				<form class={styles.answerForm} onSubmit={handleSubmit}>
-					<TextField
-						class={styles.answerInput}
-						size="small"
-						label="回答"
-						value={answer()}
-						error={answer().length > 0 && invalidReason() !== null}
-						helperText={answer().length > 0 ? invalidReason() ?? ' ' : ' '}
-						onChange={(_event, value) => setAnswer(value)}
-					/>
+					<Show
+						when={!props.problem.matrix}
+						fallback={
+							<Typography class={styles.answerInput} variant="body2" color={invalidReason() === null ? 'text.secondary' : 'error'}>
+								{invalidReason() ?? 'すべてのマスが埋まりました'}
+							</Typography>
+						}
+					>
+						<TextField
+							class={styles.answerInput}
+							size="small"
+							label="回答"
+							value={answer()}
+							error={answer().length > 0 && invalidReason() !== null}
+							helperText={answer().length > 0 ? invalidReason() ?? ' ' : ' '}
+							onChange={(_event, value) => setAnswer(value)}
+						/>
+					</Show>
 					<Button type="submit" variant="contained" disabled={!canSubmit()}>提出</Button>
 				</form>
 				<Typography variant="caption">
-					有効でない回答は提出できず、誤答にもなりません。
-					<Show when={props.wrongPenaltySeconds > 0}>誤答 1 回につき最終正解時間に {props.wrongPenaltySeconds} 秒が加算されます。</Show>
+					<Show
+						when={props.singleAttempt}
+						fallback={
+							<>
+								有効でない回答は提出できず、誤答にもなりません。
+								<Show when={props.wrongPenaltySeconds > 0}>誤答 1 回につき最終正解時間に {props.wrongPenaltySeconds} 秒が加算されます。</Show>
+							</>
+						}
+					>
+						各問題に回答できるのは 1 回だけです。不正解でも再提出はできません。
+					</Show>
 				</Typography>
 			</Show>
 			<Show when={message()}>
@@ -189,7 +273,7 @@ const ProblemCard = (props: ProblemCardProps) => {
 			<Show when={error()}>
 				<Alert severity="error">{error()}</Alert>
 			</Show>
-			<Show when={props.wrongCount > 0 && !isSolved()}>
+			<Show when={props.wrongCount > 0 && !isSolved() && !props.singleAttempt}>
 				<Typography variant="body2">誤答 {props.wrongCount} 回</Typography>
 			</Show>
 		</section>
@@ -344,6 +428,7 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 	const config = createMemo(() => props.game.configuration as ProblemSolvingConfiguration);
 	const problems = createMemo(() => config().problems ?? []);
 	const wrongPenaltySeconds = createMemo(() => config().wrongPenaltySeconds ?? 0);
+	const singleAttempt = createMemo(() => config().singleAttempt === true);
 
 	const participation = useParticipation(() => gameId, () => props.game);
 
@@ -422,6 +507,7 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 	});
 
 	const wrongCountOf = (problemId: string) => submissions().filter((submission) => submission.problemId === problemId && submission.status === 'wrong').length;
+	const lastAnswerOf = (problemId: string) => submissions().findLast((submission) => submission.problemId === problemId)?.answer ?? null;
 	const openedHintIdsOf = (problemId: string) => new Set(
 		hintOpenings().filter((opening) => opening.problemId === problemId).map((opening) => opening.hintId),
 	);
@@ -435,15 +521,24 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 		if (validateAnswer(normalized, problem.validator, problem.normalizer) !== null) {
 			throw new Error('有効な回答ではありません');
 		}
+		if (problem.matrix && validateMatrixAnswer(parseMatrixBoard(answer, problem.matrix), problem.matrix) !== null) {
+			throw new Error('すべてのマスを埋めてください');
+		}
 		const status = await isCorrectAnswer(normalized, problem) ? 'correct' : 'wrong';
-		await addDoc(collection(db, 'games', gameId, 'submissions'), {
+		const submission = {
 			athlon: props.game.athlon,
 			userId: uid,
 			problemId: problem.id,
 			answer,
 			status,
 			createdAt: serverTimestamp(),
-		});
+		};
+		if (singleAttempt()) {
+			// The fixed id makes the submission create-only (enforced by firestore.rules)
+			await setDoc(doc(db, 'games', gameId, 'submissions', `${uid}_${problem.id}`), submission);
+		} else {
+			await addDoc(collection(db, 'games', gameId, 'submissions'), submission);
+		}
 		return status;
 	};
 
@@ -469,7 +564,8 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
 	const readOnly = createMemo(() => participation.isFinished() || isGameEnded());
 
-	const problemTitle = (problemId: string) => problems().find((problem) => problem.id === problemId)?.title ?? problemId;
+	const problemOf = (problemId: string) => problems().find((problem) => problem.id === problemId);
+	const problemTitle = (problemId: string) => problemOf(problemId)?.title ?? problemId;
 
 	const elapsedSeconds = (at: number) => {
 		const startedAt = participation.participation()?.startedAt?.toMillis();
@@ -486,6 +582,8 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 					result={score()?.results.get(problem.id)}
 					wrongCount={wrongCountOf(problem.id)}
 					openedHintIds={openedHintIdsOf(problem.id)}
+					singleAttempt={singleAttempt()}
+					lastAnswer={lastAnswerOf(problem.id)}
 					readOnly={readOnly()}
 					onSubmit={handleSubmit}
 					onOpenHint={handleOpenHint}
@@ -553,7 +651,18 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 								<TableRow>
 									<TableCell>{formatDuration(elapsedSeconds(submission.at) ?? 0)}</TableCell>
 									<TableCell>{problemTitle(submission.problemId)}</TableCell>
-									<TableCell class={styles.answerText}>{submission.answer}</TableCell>
+									<TableCell class={styles.answerText}>
+										<Show when={problemOf(submission.problemId)?.matrix} fallback={submission.answer}>
+											{(matrix) => (
+												<MatrixBoard
+													matrix={matrix()}
+													cells={parseMatrixBoard(submission.answer, matrix())}
+													size="small"
+													label="回答の盤面"
+												/>
+											)}
+										</Show>
+									</TableCell>
 									<TableCell>
 										<Chip
 											size="small"
