@@ -460,6 +460,12 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 		});
 	};
 
+	const isAdmin = createMemo(() => {
+		const uid = authState.data?.uid;
+		return uid !== undefined && (props.game.admins ?? []).includes(uid);
+	});
+	const isPublished = createMemo(() => isGamePublished(props.game, now()));
+
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
 	const readOnly = createMemo(() => participation.isFinished() || isGameEnded());
 
@@ -576,9 +582,12 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 	return (
 		<div class={styles.root}>
 			<Show
-				when={isGamePublished(props.game, now())}
+				when={isPublished() || isAdmin()}
 				fallback={<Alert severity="info">この競技はまだ公開されていません。</Alert>}
 			>
+				<Show when={!isPublished() && isAdmin()}>
+					<Alert severity="warning">この競技はまだ公開されていません。管理者としてプレビューしています。</Alert>
+				</Show>
 				<Show
 					when={problems().length > 0}
 					fallback={<Alert severity="info">競技開始まで少々お待ちください。</Alert>}
