@@ -353,10 +353,10 @@ const AthlonGame = () => {
 	});
 
 	// tahoiya: the registration phase starts before `publishAt`, so the arena can be opened beforehand
-	// problem-solving: game admins can preview the arena before publication
+	// problem-solving, tsgbot-games-relay: game admins can preview the arena before publication
 	const isLinkDisabled = (game: Game) => (
 		Boolean(game.publishAt) && !isGamePublished(game, Date.now()) && game.rule.path !== 'gameRules/tahoiya' &&
-		!(game.arena === 'problem-solving' && isGameAdmin())
+		!((game.arena === 'problem-solving' || game.rule.path === 'gameRules/tsgbot-games-relay') && isGameAdmin())
 	);
 
 	// The run cannot be started before `publishAt`, except by game admins
