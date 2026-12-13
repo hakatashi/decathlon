@@ -155,19 +155,10 @@ const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 	initialState: (stage) => ({board: getBoards(stage).startBoard, hand: 0, seen: 0, penaltySeconds: 0}),
 	scheduled: (stage) => [
 		{at: 0, message: message(boardString(getBoards(stage).startBoard))},
-		...(isAhokusaKind(stage) ? [{at: 0, message: message('ヒントコマンド: `@ahokusa ヒント`')}] : []),
 	],
 	penaltySeconds: (state) => state.penaltySeconds,
 	handle: ({stage, state, text, at}) => {
 		const elapsed = at / 1000 + state.penaltySeconds;
-
-		if (text === '@ahokusa ヒント') {
-			if (!isAhokusaKind(stage)) {
-				return {state, replies: [message(':ha:')]};
-			}
-			const entry = getHandMap(stage).get(boardString(state.board));
-			return {state, replies: [message(entry ? `残り最短${entry[0]}手: ${entry[1].join(' or ')}` : '残り最短∞手')]};
-		}
 
 		if (text === 'もう一度') {
 			const newState = {...state, board: getBoards(stage).startBoard, hand: 0, seen: 0};

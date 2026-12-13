@@ -1,5 +1,5 @@
 import {Avatar, Button, TextField} from '@suid/material';
-import {createEffect, createSignal, For, Match, on, Show, Switch} from 'solid-js';
+import {createEffect, createMemo, createSignal, For, Match, on, Show, Switch} from 'solid-js';
 import RicochetBoard from './RicochetBoard';
 import ShogiBoard from './ShogiBoard';
 import styles from './SlackChat.module.css';
@@ -47,8 +47,33 @@ const SlackChat = (props: Props) => {
 	let listRef: HTMLDivElement | undefined;
 	let inputRef: HTMLInputElement | undefined;
 
-	// Follow the latest message
-	createEffect(on(() => props.entries.length, () => {
+	// The parent replays the stage periodically, which creates new entry objects with the same content.
+	// Reuse the previous objects so that <For> does not rebuild the messages (and lose the scroll position).
+	let previousEntries = new Map<string, {serialized: string, entry: ChatEntry}>();
+	const entries = createMemo(() => {
+		const nextEntries = new Map<string, {serialized: string, entry: ChatEntry}>();
+		const result = props.entries.map((entry) => {
+			const serialized = JSON.stringify(entry);
+			const previous = previousEntries.get(entry.key);
+			const stable = previous?.serialized === serialized ? previous.entry : entry;
+			nextEntries.set(entry.key, {serialized, entry: stable});
+			return stable;
+		});
+		previousEntries = nextEntries;
+		return result;
+	});
+
+	// Follow the latest message only while the participant is viewing the bottom of the chat
+	let isAtBottom = true;
+	const handleScroll = () => {
+		if (listRef) {
+			isAtBottom = listRef.scrollHeight - listRef.scrollTop - listRef.clientHeight < 40;
+		}
+	};
+	createEffect(on(() => entries().length, () => {
+		if (!isAtBottom) {
+			return;
+		}
 		queueMicrotask(() => {
 			if (listRef) {
 				listRef.scrollTop = listRef.scrollHeight;
@@ -68,14 +93,15 @@ const SlackChat = (props: Props) => {
 		if (text === '' || !props.canPost) {
 			return;
 		}
+		isAtBottom = true;
 		props.onPost(text);
 		setInput('');
 	};
 
 	return (
 		<div class={styles.chat}>
-			<div class={styles.messages} ref={listRef} aria-live="polite">
-				<For each={props.entries}>
+			<div class={styles.messages} ref={listRef} onScroll={handleScroll} aria-live="polite">
+				<For each={entries()}>
 					{(entry) => (
 						<div class={styles.message} classList={{[styles.system]: entry.kind === 'system'}}>
 							<div class={styles.avatar}>

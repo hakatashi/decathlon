@@ -246,7 +246,7 @@ test.describe('ahokusa', () => {
 
 	test('solves by moving', () => {
 		const replay = replayStage(stage(solvable), {log: [{text: '@ahokusa ヒント', at: 500}, {text: '左', at: 2000}], until: 5000});
-		expect(texts(replay)).toContain('残り最短1手: 左');
+		expect(texts(replay).some((text) => text.includes('ヒントコマンド') || text.includes('残り最短'))).toBe(false);
 		expect(texts(replay).at(-1)).toBe(':tada: 2.00秒、1手（:tada:最短）、一発');
 	});
 
