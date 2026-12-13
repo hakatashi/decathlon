@@ -8,6 +8,98 @@
         "**/.*",
         "**/node_modules/**"
       ],
+      "redirects": [
+        {
+          "regex": "^/athlons/system-test-2/typing-japanese/?$",
+          "destination": "/athlons/system-test/typing-japanese-2",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/typing-japanese/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/typing-japanese-2/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/codegolf/?$",
+          "destination": "/athlons/system-test/codegolf-2",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/codegolf/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/codegolf-2/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/reversing-diff/?$",
+          "destination": "/athlons/system-test/reversing-diff-2",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/reversing-diff/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/reversing-diff-2/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/quantum-computing/?$",
+          "destination": "/athlons/system-test/quantum-computing-2",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/quantum-computing/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/quantum-computing-2/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/esolang/?$",
+          "destination": "/athlons/system-test/esolang-2",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/esolang/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/esolang-2/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/?$",
+          "destination": "/athlons/system-test",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-2/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/typing-japanese/?$",
+          "destination": "/athlons/system-test/typing-japanese-3",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/typing-japanese/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/typing-japanese-3/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/esolang/?$",
+          "destination": "/athlons/system-test/esolang-3",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/esolang/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/esolang-3/:rest",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/?$",
+          "destination": "/athlons/system-test",
+          "type": 301
+        },
+        {
+          "regex": "^/athlons/system-test-3/(?P<rest>.+)$",
+          "destination": "/athlons/system-test/:rest",
+          "type": 301
+        }
+      ],
       "rewrites": [
         {
           "source": "**",
