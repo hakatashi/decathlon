@@ -232,6 +232,12 @@ export const resetGameSubmission = onCall(async (request) => {
 		await estimathonAnswersRef.delete();
 	}
 
+	// tsgbot-games-relay: the progress of the run
+	const tsgbotGamesRelayProgressRef = db.doc(`games/${gameId}/tsgbotGamesRelayProgress/${targetUid}`);
+	if ((await tsgbotGamesRelayProgressRef.get()).exists) {
+		await tsgbotGamesRelayProgressRef.delete();
+	}
+
 	// atcoder: the virtual participation (AtCoder user ID and start time)
 	const atcoderParticipationRef = db.doc(`games/${gameId}/atcoderParticipations/${targetUid}`);
 	const atcoderParticipationData = await atcoderParticipationRef.get();

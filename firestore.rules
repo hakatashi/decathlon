@@ -607,6 +607,81 @@ service cloud.firestore {
                       && request.resource.data.updatedAt == request.time;
       }
 
+      function isTsgbotGamesRelayGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/tsgbot-games-relay;
+      }
+
+      function isValidTsgbotGamesRelayResult(result, startedAt) {
+        return result.keys().hasOnly(['status', 'startedAt', 'endedAt', 'penaltySeconds'])
+          && result.keys().hasAll(['status', 'startedAt', 'endedAt', 'penaltySeconds'])
+          && result.status in ['cleared', 'failed', 'skipped']
+          && result.startedAt == startedAt
+          && result.endedAt == request.time
+          && isFiniteNumber(result.penaltySeconds)
+          && result.penaltySeconds >= 0
+          && result.penaltySeconds <= 600;
+      }
+
+      // tsgbot-games-relay: the progress of the participant's run. The stages are judged by the client (participants are trusted);
+      // the rules only keep the timestamps on the server clock. A write either starts the current stage, appends a message
+      // of the participant to `log`, or ends the current stage with its result (keyed by the stage index).
+      match /tsgbotGamesRelayProgress/{userId} {
+        allow read: if request.auth != null && (
+          request.auth.uid == userId ||
+          isGameEnded() ||
+          isAdmin()
+        );
+        allow create: if request.auth != null
+                      && request.auth.uid == userId
+                      && isTsgbotGamesRelayGame()
+                      && !isGameEnded()
+                      && isInParticipation()
+                      && request.resource.data.keys().hasOnly(['athlon', 'userId', 'currentStage', 'currentStageStartedAt', 'results', 'log', 'updatedAt'])
+                      && request.resource.data.keys().hasAll(['athlon', 'userId', 'currentStage', 'currentStageStartedAt', 'results', 'log', 'updatedAt'])
+                      && request.resource.data.athlon == gameData().athlon
+                      && request.resource.data.userId == userId
+                      && request.resource.data.currentStage == 0
+                      && request.resource.data.currentStageStartedAt == null
+                      && request.resource.data.results == {}
+                      && request.resource.data.log == []
+                      && request.resource.data.updatedAt == request.time;
+        allow update: if request.auth != null
+                      && request.auth.uid == userId
+                      && isTsgbotGamesRelayGame()
+                      && !isGameEnded()
+                      && isInParticipation()
+                      && request.resource.data.updatedAt == request.time
+                      && (
+                        (
+                          // Start the current stage
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStageStartedAt', 'log', 'updatedAt'])
+                          && resource.data.currentStageStartedAt == null
+                          && resource.data.currentStage < gameData().configuration.stages.size()
+                          && request.resource.data.currentStageStartedAt == request.time
+                          && request.resource.data.log == []
+                        ) || (
+                          // Post a message in the current stage
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['log', 'updatedAt'])
+                          && resource.data.currentStageStartedAt != null
+                          && request.resource.data.log.size() == resource.data.log.size() + 1
+                          && request.resource.data.log.size() <= 300
+                          && request.resource.data.log[request.resource.data.log.size() - 1].keys().hasOnly(['text', 'at'])
+                          && request.resource.data.log[request.resource.data.log.size() - 1].text is string
+                          && request.resource.data.log[request.resource.data.log.size() - 1].text.size() <= 1000
+                          && isFiniteNumber(request.resource.data.log[request.resource.data.log.size() - 1].at)
+                        ) || (
+                          // End the current stage
+                          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['currentStage', 'currentStageStartedAt', 'results', 'updatedAt'])
+                          && resource.data.currentStageStartedAt != null
+                          && request.resource.data.currentStage == resource.data.currentStage + 1
+                          && request.resource.data.currentStageStartedAt == null
+                          && request.resource.data.results.diff(resource.data.results).affectedKeys().hasOnly([string(resource.data.currentStage)])
+                          && request.resource.data.results.diff(resource.data.results).addedKeys().hasAll([string(resource.data.currentStage)])
+                          && isValidTsgbotGamesRelayResult(request.resource.data.results[string(resource.data.currentStage)], resource.data.currentStageStartedAt)
+                        )
+                      );
+      }
+
       match /ranking/{userId} {
         allow read;
       }

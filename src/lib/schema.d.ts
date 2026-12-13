@@ -1038,6 +1038,223 @@ export interface EsolangTestSubmission extends DocumentData {
 	createdAt: Timestamp,
 }
 
+/**
+ * A message posted by a bot in the tsgbot-games relay. `text` is in Slack mrkdwn; `<@me>` is replaced with the participant.
+ */
+export interface TsgbotGamesRelayMessage {
+	text: string,
+	images?: {url: string, alt?: string}[],
+}
+
+/** Messages posted together at `at` seconds after the stage starts */
+export interface TsgbotGamesRelayTimedMessages {
+	at: number,
+	messages: TsgbotGamesRelayMessage[],
+}
+
+/**
+ * Answer judges ported from the original bots:
+ * - `exact`: exact match (AteQuiz default)
+ * - `trim`: exact match after trim (emoji-quiz)
+ * - `namori`: removes non-letters, lowercase, hiragana (character-quiz, kirafan)
+ * - `hayaoshi`: hayaoshi normalize and Levenshtein distance <= length / 3 (bungo author quiz)
+ * - `hayaoshi-exact`: exact match after hayaoshi normalize (nmpz)
+ * - `pocky`: NFKC, removes spaces and some symbols, lowercase, hiragana (pocky)
+ * - `coordinate`: inside the square of the satellite image (map-guessr)
+ */
+export type TsgbotGamesRelayJudge = 'exact' | 'trim' | 'namori' | 'hayaoshi' | 'hayaoshi-exact' | 'pocky' | 'coordinate';
+
+interface TsgbotGamesRelayStageBase {
+	id: string,
+
+	/** The original bot (e.g. `character-quiz`) */
+	bot: string,
+
+	/** The name of the game shown in the progress (e.g. なもり当てクイズ) */
+	title: string,
+
+	/** The rule shown during the stage, in Markdown */
+	rules: string,
+
+	/** The message posted by the participant to start the bot (e.g. 座標当て南極) */
+	triggerText: string,
+	botName: string,
+
+	/** `:emoji:` name or an image URL */
+	botIcon: string,
+}
+
+/** Quiz bots based on AteQuiz: a problem, hints posted at fixed times and a timeout */
+export interface TsgbotGamesRelayAteQuizStage extends TsgbotGamesRelayStageBase {
+	type: 'ate-quiz',
+	problem: TsgbotGamesRelayMessage[],
+	hints: TsgbotGamesRelayTimedMessages[],
+
+	/** Seconds until the original bot gives up */
+	timeout: number,
+	judge: TsgbotGamesRelayJudge,
+	correctAnswers: string[],
+
+	/** Posted on a correct answer. `[[!user]]` is replaced with `<@me>` and `[[!elapsed]]` with the answer time (e.g. 1分2.3秒) */
+	solved: TsgbotGamesRelayMessage[],
+
+	/** Messages posted instead of `solved` when the trimmed answer is the key (wadokaichin and emoji-quiz tell which answer was given) */
+	solvedByAnswer?: Record<string, TsgbotGamesRelayMessage[]>,
+	unsolved: TsgbotGamesRelayMessage[],
+
+	/** Reaction added to a wrong answer (null for none) */
+	incorrectReaction: string | null,
+	incorrect?: TsgbotGamesRelayMessage[],
+
+	/** For the `coordinate` judge */
+	coordinate?: {lat: number, lng: number, zoom: number},
+}
+
+export interface TsgbotGamesRelayHangmanStage extends TsgbotGamesRelayStageBase {
+	type: 'hangman',
+	word: string,
+
+	/** Definition text in mrkdwn posted after the game */
+	definition: string,
+	lives: number,
+
+	/** Seconds until the time over (4 minutes in the original) */
+	timeout: number,
+}
+
+export interface TsgbotGamesRelayHitAndBlowStage extends TsgbotGamesRelayStageBase {
+	type: 'hit-and-blow',
+
+	/** Distinct digits (e.g. `0382`) */
+	answer: string,
+
+	/** Seconds until the time over (digits × 3 minutes in the original) */
+	timeout: number,
+}
+
+export interface TsgbotGamesRelayHayaoshiStage extends TsgbotGamesRelayStageBase {
+	type: 'hayaoshi',
+	question: string,
+
+	/** The answer with parenthesized parts removed */
+	answer: string,
+
+	/** The reveal level (1-13) of each character (code point) of the question */
+	revealLevels: number[],
+}
+
+export interface TsgbotGamesRelayRicochetRobotsStage extends TsgbotGamesRelayStageBase {
+	type: 'ricochet-robots',
+	board: {
+		h: number,
+		w: number,
+
+		/** d = 0: wall between (y - 1, x) and (y, x); d = 1: wall between (y, x - 1) and (y, x) */
+		walls: {x: number, y: number, d: number}[],
+
+		/** Robots of 赤, 緑, 青, 黄 */
+		robots: {x: number, y: number}[],
+		goal: {x: number, y: number, colour: number},
+	},
+
+	/** The optimal solution; c is the colour and d is the direction (0: 下, 1: 右, 2: 上, 3: 左) */
+	solution: {c: number, d: number}[],
+}
+
+/** A move of the AI (後手) in the coordinates of the AI's point of view (the board inverted) */
+export type TsgbotGamesRelayShogiReply =
+	{type: 'suicide'} |
+	{type: 'mated'} |
+	{
+		type: 'move',
+		from: {x: number, y: number},
+		to: {x: number, y: number},
+
+		/** null when the piece cannot promote by the move, true when promoted (also when forced) */
+		promotion: boolean | null,
+
+		/** Whether the move mates the participant */
+		mate: boolean,
+	} |
+	{type: 'drop', to: {x: number, y: number}, kind: string, mate: boolean};
+
+export interface TsgbotGamesRelayShogiStage extends TsgbotGamesRelayStageBase {
+	type: 'shogi',
+
+	/** Serialized board (hex of the 12 bytes used by the original bot) */
+	board: string,
+
+	/** Number of plies of the shortest forced win */
+	plies: number,
+
+	/**
+	 * URL of the JSON of the AI's replies: a map from the hex of the board after the participant's move
+	 * (inverted, i.e. from the AI's point of view) to `TsgbotGamesRelayShogiReply`
+	 */
+	repliesUrl: string,
+}
+
+export interface TsgbotGamesRelayAhokusaStage extends TsgbotGamesRelayStageBase {
+	type: 'ahokusa',
+
+	/**
+	 * Rows of the complete board, each the concatenation of the emoji of its cells (e.g. `:ahokusa-top-left::ahokusa-top-center:...`).
+	 * Firestore cannot store nested arrays, so a row is a string.
+	 */
+	completeBoard: string[],
+
+	/** Rows of the start board in the same form; the missing piece is `:void:` */
+	startBoard: string[],
+}
+
+export type TsgbotGamesRelayStage =
+	TsgbotGamesRelayAteQuizStage |
+	TsgbotGamesRelayHangmanStage |
+	TsgbotGamesRelayHitAndBlowStage |
+	TsgbotGamesRelayHayaoshiStage |
+	TsgbotGamesRelayRicochetRobotsStage |
+	TsgbotGamesRelayShogiStage |
+	TsgbotGamesRelayAhokusaStage;
+
+export interface TsgbotGamesRelayConfiguration {
+	enabled?: boolean,
+	stages: TsgbotGamesRelayStage[],
+
+	/** Images of emoji: a map from the name (without colons) to an image URL or a character */
+	emojis?: Record<string, string>,
+
+	/** Seconds between stages (default 3) */
+	interludeSeconds?: number,
+}
+
+export type TsgbotGamesRelayStageStatus = 'cleared' | 'failed' | 'skipped';
+
+export interface TsgbotGamesRelayStageResult {
+	status: TsgbotGamesRelayStageStatus,
+	startedAt: Timestamp,
+	endedAt: Timestamp,
+	penaltySeconds: number,
+}
+
+/** `games/{gameId}/tsgbotGamesRelayProgress/{uid}` */
+export interface TsgbotGamesRelayProgress extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+
+	/** Index of the current stage; equal to the number of stages when all stages are over */
+	currentStage: number,
+
+	/** null during the interlude before the current stage */
+	currentStageStartedAt: Timestamp | null,
+
+	/** Results keyed by the stage index */
+	results: Record<string, TsgbotGamesRelayStageResult>,
+
+	/** Messages of the participant in the current (or last ended) stage; `at` is milliseconds from the stage start */
+	log: {text: string, at: number}[],
+	updatedAt: Timestamp,
+}
+
 type Configuration =
 	DiffConfiguration |
 	BitflipProconConfiguration |
@@ -1052,6 +1269,7 @@ type Configuration =
 	AtcoderVirtualConfiguration |
 	TahoiyaConfiguration |
 	CnnReversingConfiguration |
+	TsgbotGamesRelayConfiguration |
 	SqlConfiguration |
 	EsolangConfiguration;
 
