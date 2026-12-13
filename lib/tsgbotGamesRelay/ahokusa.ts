@@ -1,4 +1,4 @@
-import {clampTimeLimit, MAX_STAGE_SECONDS, message} from './engine.js';
+import {DEFAULT_TIME_LIMIT_SECONDS, message} from './engine.js';
 import type {StageEngine} from './engine.js';
 import {formatFixed} from './text.js';
 import type {TsgbotGamesRelayAhokusaStage} from '~/lib/schema.js';
@@ -151,7 +151,7 @@ export interface AhokusaState {
 
 const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 	// The original bot has no time limit
-	timeLimit: () => clampTimeLimit(MAX_STAGE_SECONDS),
+	timeLimit: () => DEFAULT_TIME_LIMIT_SECONDS,
 	initialState: (stage) => ({board: getBoards(stage).startBoard, hand: 0, seen: 0, penaltySeconds: 0}),
 	scheduled: (stage) => [
 		{at: 0, message: message(boardString(getBoards(stage).startBoard))},

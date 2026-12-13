@@ -15,9 +15,11 @@ import {isGamePublished} from '~/../lib/advent';
 import {
 	computeRelayTotals,
 	DEFAULT_INTERLUDE_SECONDS,
+	FAILURE_PENALTY_SECONDS,
+	getFailedStageSeconds,
 	getStageSeconds,
 	getStageTimeLimit,
-	MAX_STAGE_SECONDS,
+	MAX_TIME_LIMIT_SECONDS,
 	replayStage,
 } from '~/../lib/tsgbotGamesRelay';
 import type {ChatEntry, RelayContext} from '~/../lib/tsgbotGamesRelay';
@@ -58,9 +60,12 @@ const formatSeconds = (seconds: number) => {
 	return minutes > 0 ? `${minutes}分${rest.toFixed(1).padStart(4, '0')}秒` : `${rest.toFixed(1)}秒`;
 };
 
-const stageSecondsOf = (result: TsgbotGamesRelayStageResult | undefined) => (
-	result ? getStageSeconds(result) : MAX_STAGE_SECONDS
+const stageSecondsOf = (stage: TsgbotGamesRelayStage, result: TsgbotGamesRelayStageResult | undefined) => (
+	result ? getStageSeconds(stage, result) : getFailedStageSeconds(stage)
 );
+
+/** Upper bound of the penalties of a cleared stage, mirrored in firestore.rules */
+const MAX_PENALTY_SECONDS = 600;
 
 const formatClock = (ms: number) => {
 	const seconds = Math.max(0, Math.ceil(ms / 1000));
@@ -91,7 +96,7 @@ interface ResultsProps {
 
 const Results = (props: ResultsProps) => {
 	const results = () => props.progress?.results ?? {};
-	const totals = createMemo(() => computeRelayTotals(props.stages.length, results()));
+	const totals = createMemo(() => computeRelayTotals(props.stages, results()));
 	return (
 		<Stack spacing={2}>
 			<Typography variant="h5" component="h2">結果</Typography>
@@ -100,7 +105,7 @@ const Results = (props: ResultsProps) => {
 				{' '}・ クリア数: <strong>{totals().clearedCount}</strong> / {props.stages.length}
 			</Typography>
 			<Typography variant="body2" color="text.secondary">
-				失敗・スキップ・未到達のbotは {MAX_STAGE_SECONDS} 秒として計算しています。順位は合計タイムのみで決まります。
+				失敗・スキップ・未到達のbotは、そのbotの制限時間に {FAILURE_PENALTY_SECONDS} 秒を加えたタイムとして計算しています。順位は合計タイムのみで決まります。
 			</Typography>
 			<TableContainer component={Paper} variant="outlined">
 				<Table size="small">
@@ -126,7 +131,7 @@ const Results = (props: ResultsProps) => {
 											</Show>
 										</TableCell>
 										<TableCell align="right">
-											{formatSeconds(stageSecondsOf(result()))}
+											{formatSeconds(stageSecondsOf(stage, result()))}
 										</TableCell>
 									</TableRow>
 								);
@@ -327,7 +332,7 @@ const RelayArena = (props: ArenaProps) => {
 		enqueue(() => updateDoc(ref, {
 			currentStage: index + 1,
 			currentStageStartedAt: null,
-			[`results.${index}`]: {status, startedAt, endedAt: serverTimestamp(), penaltySeconds: Math.min(MAX_STAGE_SECONDS, penaltySeconds)},
+			[`results.${index}`]: {status, startedAt, endedAt: serverTimestamp(), penaltySeconds: Math.min(MAX_PENALTY_SECONDS, penaltySeconds)},
 			updatedAt: serverTimestamp(),
 		})).then(() => {
 			endRequested.delete(index);
@@ -391,7 +396,7 @@ const RelayArena = (props: ArenaProps) => {
 		if (results.length === 0 || results.some((result) => !result.endedAt)) {
 			return;
 		}
-		const {totalSeconds} = computeRelayTotals(stages().length, p.results);
+		const {totalSeconds} = computeRelayTotals(stages(), p.results);
 		const stored = scoreData()?.data;
 		if (stored && stored.rawScore === 1 && stored.tiebreakScore === totalSeconds) {
 			return;
@@ -412,6 +417,10 @@ const RelayArena = (props: ArenaProps) => {
 	});
 
 	const [skipDialogOpen, setSkipDialogOpen] = createSignal(false);
+	const skipSeconds = () => {
+		const stage = displayed()?.stage;
+		return stage ? getFailedStageSeconds(stage) : null;
+	};
 
 	// The stage whose rules are shown: the running stage, or the next one during the interlude
 	const ruleStage = createMemo(() => {
@@ -451,7 +460,7 @@ const RelayArena = (props: ArenaProps) => {
 									<Chip
 										size="small"
 										color={STATUS_COLORS[r().status]}
-										label={`${STATUS_LABELS[r().status]}${r().endedAt ? ` ${formatSeconds(stageSecondsOf(r()))}` : ''}`}
+										label={`${STATUS_LABELS[r().status]}${r().endedAt ? ` ${formatSeconds(stageSecondsOf(stage, r()))}` : ''}`}
 									/>
 								)}
 							</Show>
@@ -535,7 +544,7 @@ const RelayArena = (props: ArenaProps) => {
 				<DialogTitle>このbotをスキップしますか？</DialogTitle>
 				<DialogContent>
 					<DialogContentText>
-						スキップしたbotのタイムは {MAX_STAGE_SECONDS} 秒として計算されます。この操作は取り消せません。
+						スキップしたbotのタイムは、制限時間に {FAILURE_PENALTY_SECONDS} 秒を加えた {skipSeconds()} 秒として計算されます。この操作は取り消せません。
 					</DialogContentText>
 				</DialogContent>
 				<DialogActions>
@@ -568,7 +577,8 @@ const RelayArena = (props: ArenaProps) => {
 						<Paper variant="outlined" class={styles.intro}>
 							<Typography>
 								以下の {stages().length} 個のbotの課題を順番にクリアし、合計タイムを競います。
-								各botの制限時間は最大 {MAX_STAGE_SECONDS / 60} 分で、クリアできなかったbotやスキップしたbotは {MAX_STAGE_SECONDS} 秒として計算されます。
+								各botの制限時間は元のbotと同じ (最大 {MAX_TIME_LIMIT_SECONDS / 60} 分) です。
+								クリアできなかったbotやスキップしたbotは、そのbotの制限時間に {FAILURE_PENALTY_SECONDS} 秒を加えたタイムとして計算されます。
 							</Typography>
 							{stageList()}
 						</Paper>

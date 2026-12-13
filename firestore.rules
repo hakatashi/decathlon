@@ -619,7 +619,7 @@ service cloud.firestore {
           && result.endedAt == request.time
           && isFiniteNumber(result.penaltySeconds)
           && result.penaltySeconds >= 0
-          && result.penaltySeconds <= 180;
+          && result.penaltySeconds <= 600;
       }
 
       // tsgbot-games-relay: the progress of the participant's run. The stages are judged by the client (participants are trusted);

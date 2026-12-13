@@ -1,7 +1,13 @@
 import type {TsgbotGamesRelayMessage, TsgbotGamesRelayShogiReply, TsgbotGamesRelayStage} from '~/lib/schema.js';
 
-/** The maximum seconds of a stage; failed or skipped stages count as this */
-export const MAX_STAGE_SECONDS = 180;
+/** The time limit of a stage is the original bot's, but at most this */
+export const MAX_TIME_LIMIT_SECONDS = 300;
+
+/** The time limit of a stage whose original bot has no explicit time limit */
+export const DEFAULT_TIME_LIMIT_SECONDS = 180;
+
+/** A failed, skipped or unreached stage counts as its time limit plus this */
+export const FAILURE_PENALTY_SECONDS = 30;
 
 export interface RicochetRobotsView {
 	type: 'ricochet-robots',
@@ -65,7 +71,7 @@ export interface HandleInput<T extends TsgbotGamesRelayStage, S> {
 
 export interface StageEngine<T extends TsgbotGamesRelayStage, S> {
 
-	/** Seconds until the stage fails: min(the original timeout, MAX_STAGE_SECONDS) */
+	/** Seconds until the stage fails: min(the original timeout, MAX_TIME_LIMIT_SECONDS) */
 	timeLimit: (stage: T) => number,
 	scheduled: (stage: T) => ScheduledMessage[],
 	initialState: (stage: T) => S,
@@ -79,5 +85,5 @@ export interface StageEngine<T extends TsgbotGamesRelayStage, S> {
 
 export const message = (text: string, extra: Partial<RelayMessage> = {}): RelayMessage => ({text, ...extra});
 
-/** Clamps the original timeout to the maximum stage time */
-export const clampTimeLimit = (timeout: number) => Math.min(timeout, MAX_STAGE_SECONDS);
+/** Clamps the original timeout to the maximum time limit */
+export const clampTimeLimit = (timeout: number) => Math.min(timeout, MAX_TIME_LIMIT_SECONDS);

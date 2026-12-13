@@ -1,4 +1,4 @@
-import {clampTimeLimit, MAX_STAGE_SECONDS, message} from './engine.js';
+import {DEFAULT_TIME_LIMIT_SECONDS, message} from './engine.js';
 import type {RicochetRobotsView, StageEngine} from './engine.js';
 import type {TsgbotGamesRelayRicochetRobotsStage} from '~/lib/schema.js';
 
@@ -89,7 +89,7 @@ export const simulateRicochet = (board: Board, moves: RicochetMove[]): RicochetR
 
 const ricochetRobots: StageEngine<TsgbotGamesRelayRicochetRobotsStage, null> = {
 	// The original single-play mode has no time limit
-	timeLimit: () => clampTimeLimit(MAX_STAGE_SECONDS),
+	timeLimit: () => DEFAULT_TIME_LIMIT_SECONDS,
 	initialState: () => null,
 	scheduled: (stage) => [
 		{at: 0, message: message(`${stage.solution.length}手詰めです`)},

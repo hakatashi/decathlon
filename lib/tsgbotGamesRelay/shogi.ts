@@ -1,4 +1,4 @@
-import {clampTimeLimit, MAX_STAGE_SECONDS, message} from './engine.js';
+import {DEFAULT_TIME_LIMIT_SECONDS, message} from './engine.js';
 import type {HandleResult, RelayMessage, ShogiView, StageEngine} from './engine.js';
 import {Color, Piece, Shogi} from './shogi9.js';
 import type {TsgbotGamesRelayShogiReply, TsgbotGamesRelayShogiStage} from '~/lib/schema.js';
@@ -216,7 +216,7 @@ const aiTurn = (
 
 const shogi: StageEngine<TsgbotGamesRelayShogiStage, ShogiState> = {
 	// The original bot has no time limit
-	timeLimit: () => clampTimeLimit(MAX_STAGE_SECONDS),
+	timeLimit: () => DEFAULT_TIME_LIMIT_SECONDS,
 	initialState: (stage) => ({board: stage.board, log: [], previousPosition: null, isPrevious打ち歩: false}),
 	scheduled: (stage) => [{at: 0, message: post(`${stage.plies}手必勝`, stage.board)}],
 	handle: ({stage, state, text, context}) => {

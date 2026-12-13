@@ -1,6 +1,6 @@
 import ahokusa from './ahokusa.js';
 import ateQuiz from './ateQuiz.js';
-import {MAX_STAGE_SECONDS} from './engine.js';
+import {FAILURE_PENALTY_SECONDS} from './engine.js';
 import type {RelayContext, RelayMessage, StageEngine} from './engine.js';
 import hangman from './hangman.js';
 import hayaoshi from './hayaoshi.js';
@@ -9,7 +9,7 @@ import ricochetRobots from './ricochetRobots.js';
 import shogi from './shogi.js';
 import type {TsgbotGamesRelayStage, TsgbotGamesRelayStageStatus} from '~/lib/schema.js';
 
-export {MAX_STAGE_SECONDS} from './engine.js';
+export {DEFAULT_TIME_LIMIT_SECONDS, FAILURE_PENALTY_SECONDS, MAX_TIME_LIMIT_SECONDS} from './engine.js';
 export type {RelayAttachment, RelayContext, RelayMessage, RicochetRobotsView, ShogiView} from './engine.js';
 
 export const DEFAULT_INTERLUDE_SECONDS = 3;
@@ -132,36 +132,40 @@ export interface StageResultLike {
 	penaltySeconds: number,
 }
 
+/** Seconds counted for a failed, skipped or unreached stage: its time limit plus FAILURE_PENALTY_SECONDS */
+export const getFailedStageSeconds = (stage: TsgbotGamesRelayStage) => getStageTimeLimit(stage) + FAILURE_PENALTY_SECONDS;
+
 /**
- * Seconds counted for a stage: the clear time (with penalties, at most MAX_STAGE_SECONDS) or MAX_STAGE_SECONDS.
- * A stage whose end time is still pending counts as MAX_STAGE_SECONDS.
+ * Seconds counted for an ended stage: the clear time with penalties (at most the seconds of a failure), or the seconds of a failure.
+ * A stage whose end time is still pending counts as a failure.
  */
-export const getStageSeconds = (result: StageResultLike) => {
+export const getStageSeconds = (stage: TsgbotGamesRelayStage, result: StageResultLike) => {
+	const failedSeconds = getFailedStageSeconds(stage);
 	if (result.status !== 'cleared' || !result.endedAt) {
-		return MAX_STAGE_SECONDS;
+		return failedSeconds;
 	}
 	const seconds = (result.endedAt.toMillis() - result.startedAt.toMillis()) / 1000 + result.penaltySeconds;
-	return Math.min(MAX_STAGE_SECONDS, Math.max(0, seconds));
+	return Math.min(failedSeconds, Math.max(0, seconds));
 };
 
 /**
- * The total seconds of the relay, counting the stages not yet ended as MAX_STAGE_SECONDS.
+ * The total seconds of the relay, counting the stages not yet ended as failures.
  * It only decreases while the relay goes on, so it can be written as the score at any time.
  */
-export const computeRelayTotals = (stageCount: number, results: Record<string, StageResultLike>) => {
+export const computeRelayTotals = (stages: TsgbotGamesRelayStage[], results: Record<string, StageResultLike>) => {
 	let totalSeconds = 0;
 	let clearedCount = 0;
 	let endedCount = 0;
-	for (let i = 0; i < stageCount; i++) {
+	for (const [i, stage] of stages.entries()) {
 		const result = results[String(i)];
 		if (result) {
 			endedCount++;
 			if (result.status === 'cleared') {
 				clearedCount++;
 			}
-			totalSeconds += getStageSeconds(result);
+			totalSeconds += getStageSeconds(stage, result);
 		} else {
-			totalSeconds += MAX_STAGE_SECONDS;
+			totalSeconds += getFailedStageSeconds(stage);
 		}
 	}
 	return {totalSeconds: Math.round(totalSeconds * 1000) / 1000, clearedCount, endedCount};

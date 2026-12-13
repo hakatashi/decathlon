@@ -2,7 +2,7 @@ import {expect, test} from '@playwright/test';
 import {getAhokusaHandMap, isSolvableAhokusaBoard, parseAhokusaBoard} from '../../lib/tsgbotGamesRelay/ahokusa.js';
 import {formatDistance, isInsideMapImage, judgeAnswer, parseLatLng} from '../../lib/tsgbotGamesRelay/ateQuiz.js';
 import {countHitAndBlow} from '../../lib/tsgbotGamesRelay/hitAndBlow.js';
-import {computeRelayTotals, getRecommendedDuration, getStageTimeLimit, MAX_STAGE_SECONDS, replayStage} from '../../lib/tsgbotGamesRelay/index.js';
+import {computeRelayTotals, DEFAULT_TIME_LIMIT_SECONDS, getRecommendedDuration, getStageTimeLimit, MAX_TIME_LIMIT_SECONDS, replayStage} from '../../lib/tsgbotGamesRelay/index.js';
 import {parseRicochetCommand, simulateRicochet} from '../../lib/tsgbotGamesRelay/ricochetRobots.js';
 import {deserializeShogi, serializeShogi} from '../../lib/tsgbotGamesRelay/shogi.js';
 import {Color, Shogi} from '../../lib/tsgbotGamesRelay/shogi9.js';
@@ -126,8 +126,9 @@ test.describe('ate-quiz', () => {
 		expect(formatMinutesSeconds(125)).toBe('2分5.0秒');
 	});
 
-	test('time limit is at most 3 minutes', () => {
-		expect(getStageTimeLimit(ateQuizStage({timeout: 300}))).toBe(MAX_STAGE_SECONDS);
+	test('time limit is the original one, at most 5 minutes', () => {
+		expect(getStageTimeLimit(ateQuizStage({timeout: 720}))).toBe(MAX_TIME_LIMIT_SECONDS);
+		expect(getStageTimeLimit(ateQuizStage({timeout: 300}))).toBe(300);
 		expect(getStageTimeLimit(ateQuizStage({timeout: 90}))).toBe(90);
 	});
 });
@@ -160,7 +161,7 @@ test.describe('hit and blow', () => {
 		const replay = replayStage(stage, {log: [{text: '123', at: 1000}, {text: '0123', at: 2000}, {text: '0382', at: 3500}], until: 10_000});
 		expect(texts(replay)).toContain('桁数が違うよ:thinking_face: (4桁)');
 		expect(texts(replay)).toContain('<@me> 正解です:tada:\n答えは `0382` だよ:muscle:\n手数: 2手\n経過時間: 3.500秒');
-		expect(texts(replay)[2]).toBe('制限時間は3分です');
+		expect(texts(replay)[2]).toBe('制限時間は5分です');
 		expect(replay.outcome?.status).toBe('cleared');
 	});
 });
@@ -295,17 +296,28 @@ test.describe('shogi', () => {
 test.describe('totals', () => {
 	const timestamp = (ms: number) => ({toMillis: () => ms});
 
-	test('counts failed and unreached stages as the maximum', () => {
+	const stages = [ateQuizStage({timeout: 60}), ateQuizStage({timeout: 90}), ateQuizStage({timeout: 300})];
+
+	test('counts failed and unreached stages as the time limit plus 30 seconds', () => {
 		const results = {
 			0: {status: 'cleared' as const, startedAt: timestamp(0), endedAt: timestamp(30_500), penaltySeconds: 5},
 			1: {status: 'skipped' as const, startedAt: timestamp(0), endedAt: timestamp(1000), penaltySeconds: 0},
 		};
-		expect(computeRelayTotals(3, results)).toEqual({totalSeconds: 35.5 + 180 * 2, clearedCount: 1, endedCount: 2});
+		expect(computeRelayTotals(stages, results)).toEqual({totalSeconds: 35.5 + (90 + 30) + (300 + 30), clearedCount: 1, endedCount: 2});
 	});
 
-	test('counts a stage whose end time is pending as the maximum', () => {
+	test('a cleared stage counts at most as a failure', () => {
+		const results = {0: {status: 'cleared' as const, startedAt: timestamp(0), endedAt: timestamp(59_000), penaltySeconds: 40}};
+		expect(computeRelayTotals(stages.slice(0, 1), results).totalSeconds).toBe(90);
+	});
+
+	test('counts a stage whose end time is pending as a failure', () => {
 		const results = {0: {status: 'cleared' as const, startedAt: timestamp(0), endedAt: null, penaltySeconds: 0}};
-		expect(computeRelayTotals(1, results)).toEqual({totalSeconds: 180, clearedCount: 1, endedCount: 1});
+		expect(computeRelayTotals(stages.slice(0, 1), results)).toEqual({totalSeconds: 90, clearedCount: 1, endedCount: 1});
+	});
+
+	test('bots without a time limit have 3 minutes', () => {
+		expect(DEFAULT_TIME_LIMIT_SECONDS).toBe(180);
 	});
 
 	test('recommends a duration', () => {
