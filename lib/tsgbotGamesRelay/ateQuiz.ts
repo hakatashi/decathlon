@@ -140,7 +140,7 @@ const ateQuiz: StageEngine<TsgbotGamesRelayAteQuizStage, null> = {
 		}
 
 		if (isCorrect) {
-			return {state, outcome: 'cleared', replies: replacePlaceholders(stage.solved, at)};
+			return {state, outcome: 'cleared', replies: replacePlaceholders(stage.solvedByAnswer?.[text.trim()] ?? stage.solved, at)};
 		}
 		return {
 			state,

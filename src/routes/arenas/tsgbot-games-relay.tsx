@@ -59,7 +59,7 @@ const formatSeconds = (seconds: number) => {
 };
 
 const stageSecondsOf = (result: TsgbotGamesRelayStageResult | undefined) => (
-	result?.endedAt ? getStageSeconds(result) : MAX_STAGE_SECONDS
+	result ? getStageSeconds(result) : MAX_STAGE_SECONDS
 );
 
 const formatClock = (ms: number) => {

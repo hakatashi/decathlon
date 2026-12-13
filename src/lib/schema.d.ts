@@ -1097,6 +1097,9 @@ export interface TsgbotGamesRelayAteQuizStage extends TsgbotGamesRelayStageBase 
 
 	/** Posted on a correct answer. `[[!user]]` is replaced with `<@me>` and `[[!elapsed]]` with the answer time (e.g. 1分2.3秒) */
 	solved: TsgbotGamesRelayMessage[],
+
+	/** Messages posted instead of `solved` when the trimmed answer is the key (wadokaichin and emoji-quiz tell which answer was given) */
+	solvedByAnswer?: Record<string, TsgbotGamesRelayMessage[]>,
 	unsolved: TsgbotGamesRelayMessage[],
 
 	/** Reaction added to a wrong answer (null for none) */
@@ -1194,11 +1197,14 @@ export interface TsgbotGamesRelayShogiStage extends TsgbotGamesRelayStageBase {
 export interface TsgbotGamesRelayAhokusaStage extends TsgbotGamesRelayStageBase {
 	type: 'ahokusa',
 
-	/** The complete board in emoji (e.g. `:ahokusa-top-left:`) */
-	completeBoard: string[][],
+	/**
+	 * Rows of the complete board, each the concatenation of the emoji of its cells (e.g. `:ahokusa-top-left::ahokusa-top-center:...`).
+	 * Firestore cannot store nested arrays, so a row is a string.
+	 */
+	completeBoard: string[],
 
-	/** The start board; the missing piece is `:void:` */
-	startBoard: string[][],
+	/** Rows of the start board in the same form; the missing piece is `:void:` */
+	startBoard: string[],
 }
 
 export type TsgbotGamesRelayStage =

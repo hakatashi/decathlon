@@ -126,13 +126,18 @@ export const replayStage = (
 export interface StageResultLike {
 	status: TsgbotGamesRelayStageStatus,
 	startedAt: {toMillis: () => number},
-	endedAt: {toMillis: () => number},
+
+	/** Null in the local snapshot until the server timestamp is written */
+	endedAt: {toMillis: () => number} | null,
 	penaltySeconds: number,
 }
 
-/** Seconds counted for a stage: the clear time (with penalties, at most MAX_STAGE_SECONDS) or MAX_STAGE_SECONDS */
+/**
+ * Seconds counted for a stage: the clear time (with penalties, at most MAX_STAGE_SECONDS) or MAX_STAGE_SECONDS.
+ * A stage whose end time is still pending counts as MAX_STAGE_SECONDS.
+ */
 export const getStageSeconds = (result: StageResultLike) => {
-	if (result.status !== 'cleared') {
+	if (result.status !== 'cleared' || !result.endedAt) {
 		return MAX_STAGE_SECONDS;
 	}
 	const seconds = (result.endedAt.toMillis() - result.startedAt.toMillis()) / 1000 + result.penaltySeconds;

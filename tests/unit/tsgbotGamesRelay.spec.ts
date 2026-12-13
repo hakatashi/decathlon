@@ -1,12 +1,12 @@
 import {expect, test} from '@playwright/test';
-import {getAhokusaHandMap, isSolvableAhokusaBoard} from '../../lib/tsgbotGamesRelay/ahokusa.js';
+import {getAhokusaHandMap, isSolvableAhokusaBoard, parseAhokusaBoard} from '../../lib/tsgbotGamesRelay/ahokusa.js';
 import {formatDistance, isInsideMapImage, judgeAnswer, parseLatLng} from '../../lib/tsgbotGamesRelay/ateQuiz.js';
 import {countHitAndBlow} from '../../lib/tsgbotGamesRelay/hitAndBlow.js';
 import {computeRelayTotals, getRecommendedDuration, getStageTimeLimit, MAX_STAGE_SECONDS, replayStage} from '../../lib/tsgbotGamesRelay/index.js';
 import {parseRicochetCommand, simulateRicochet} from '../../lib/tsgbotGamesRelay/ricochetRobots.js';
 import {deserializeShogi, serializeShogi} from '../../lib/tsgbotGamesRelay/shogi.js';
 import {Color, Shogi} from '../../lib/tsgbotGamesRelay/shogi9.js';
-import {isCorrectHayaoshiAnswer, normalizeNamori, normalizePocky} from '../../lib/tsgbotGamesRelay/text.js';
+import {formatMinutesSeconds, isCorrectHayaoshiAnswer, normalizeNamori, normalizePocky} from '../../lib/tsgbotGamesRelay/text.js';
 import type {
 	TsgbotGamesRelayAhokusaStage,
 	TsgbotGamesRelayAteQuizStage,
@@ -107,6 +107,23 @@ test.describe('ate-quiz', () => {
 		const replay = replayStage(ateQuizStage(), {log: [], until: 70_000});
 		expect(replay.outcome).toEqual({status: 'failed', at: 60_000});
 		expect(texts(replay).at(-1)).toBe('もう、しっかりして！');
+	});
+
+	test('replies by the given answer', () => {
+		const stage = ateQuizStage({
+			timeout: 90,
+			judge: 'trim',
+			correctAnswers: ['球団', '団'],
+			solved: [{text: 'default'}],
+			solvedByAnswer: {団: [{text: '<@[[!user]]> 正解! ([[!elapsed]])'}]},
+		});
+		expect(texts(replayStage(stage, {log: [{text: '球団', at: 1000}], until: 2000})).at(-1)).toBe('default');
+		expect(texts(replayStage(stage, {log: [{text: ' 団 ', at: 61_500}], until: 62_000})).at(-1)).toBe('<@me> 正解! (1分1.5秒)');
+	});
+
+	test('formats elapsed time without zero minutes', () => {
+		expect(formatMinutesSeconds(5.25)).toBe('5.3秒');
+		expect(formatMinutesSeconds(125)).toBe('2分5.0秒');
 	});
 
 	test('time limit is at most 3 minutes', () => {
@@ -210,7 +227,14 @@ test.describe('ahokusa', () => {
 		[':ahokusa-top-center:', ':ahokusa-top-left:', ':ahokusa-top-right:'],
 		[':ahokusa-bottom-left:', ':ahokusa-bottom-center:', ':void:'],
 	];
-	const stage = (startBoard: string[][]): TsgbotGamesRelayAhokusaStage => ({...base, bot: 'ahokusa', type: 'ahokusa', completeBoard, startBoard});
+	const rows = (board: string[][]) => board.map((row) => row.join(''));
+	const stage = (startBoard: string[][]): TsgbotGamesRelayAhokusaStage => (
+		{...base, bot: 'ahokusa', type: 'ahokusa', completeBoard: rows(completeBoard), startBoard: rows(startBoard)}
+	);
+
+	test('parses rows of the configuration', () => {
+		expect(parseAhokusaBoard(rows(solvable))).toEqual(solvable);
+	});
 
 	test('detects solvability', () => {
 		expect(isSolvableAhokusaBoard(solvable, completeBoard)).toBe(true);
@@ -277,6 +301,11 @@ test.describe('totals', () => {
 			1: {status: 'skipped' as const, startedAt: timestamp(0), endedAt: timestamp(1000), penaltySeconds: 0},
 		};
 		expect(computeRelayTotals(3, results)).toEqual({totalSeconds: 35.5 + 180 * 2, clearedCount: 1, endedCount: 2});
+	});
+
+	test('counts a stage whose end time is pending as the maximum', () => {
+		const results = {0: {status: 'cleared' as const, startedAt: timestamp(0), endedAt: null, penaltySeconds: 0}};
+		expect(computeRelayTotals(1, results)).toEqual({totalSeconds: 180, clearedCount: 1, endedCount: 1});
 	});
 
 	test('recommends a duration', () => {

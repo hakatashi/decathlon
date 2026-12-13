@@ -117,13 +117,26 @@ export const getAhokusaHandMap = (completeBoard: Board) => {
 	return result;
 };
 
-const isAhokusaKind = (stage: TsgbotGamesRelayAhokusaStage) => stage.completeBoard.flat().every((piece) => piece.startsWith(':ahokusa-'));
+/** Parses the rows of a board in the configuration, each of which is the concatenation of the emoji of its cells */
+export const parseAhokusaBoard = (rows: string[]): Board => rows.map((row) => row.match(/:[^:\s]+:/g) ?? []);
+
+const parsedBoardsCache = new WeakMap<TsgbotGamesRelayAhokusaStage, {completeBoard: Board, startBoard: Board}>();
+const getBoards = (stage: TsgbotGamesRelayAhokusaStage) => {
+	let boards = parsedBoardsCache.get(stage);
+	if (!boards) {
+		boards = {completeBoard: parseAhokusaBoard(stage.completeBoard), startBoard: parseAhokusaBoard(stage.startBoard)};
+		parsedBoardsCache.set(stage, boards);
+	}
+	return boards;
+};
+
+const isAhokusaKind = (stage: TsgbotGamesRelayAhokusaStage) => getBoards(stage).completeBoard.flat().every((piece) => piece.startsWith(':ahokusa-'));
 
 const handMapCache = new WeakMap<TsgbotGamesRelayAhokusaStage, Map<string, [number, string[]]>>();
 const getHandMap = (stage: TsgbotGamesRelayAhokusaStage) => {
 	let handMap = handMapCache.get(stage);
 	if (!handMap) {
-		handMap = getAhokusaHandMap(stage.completeBoard);
+		handMap = getAhokusaHandMap(getBoards(stage).completeBoard);
 		handMapCache.set(stage, handMap);
 	}
 	return handMap;
@@ -139,9 +152,9 @@ export interface AhokusaState {
 const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 	// The original bot has no time limit
 	timeLimit: () => clampTimeLimit(MAX_STAGE_SECONDS),
-	initialState: (stage) => ({board: stage.startBoard, hand: 0, seen: 0, penaltySeconds: 0}),
+	initialState: (stage) => ({board: getBoards(stage).startBoard, hand: 0, seen: 0, penaltySeconds: 0}),
 	scheduled: (stage) => [
-		{at: 0, message: message(boardString(stage.startBoard))},
+		{at: 0, message: message(boardString(getBoards(stage).startBoard))},
 		...(isAhokusaKind(stage) ? [{at: 0, message: message('ヒントコマンド: `@ahokusa ヒント`')}] : []),
 	],
 	penaltySeconds: (state) => state.penaltySeconds,
@@ -157,12 +170,12 @@ const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 		}
 
 		if (text === 'もう一度') {
-			const newState = {...state, board: stage.startBoard, hand: 0, seen: 0};
+			const newState = {...state, board: getBoards(stage).startBoard, hand: 0, seen: 0};
 			return {state: newState, replies: [message(boardString(newState.board))]};
 		}
 
 		if (text === '不成立' || text === 'f') {
-			if (isSolvableAhokusaBoard(stage.startBoard, stage.completeBoard)) {
+			if (isSolvableAhokusaBoard(getBoards(stage).startBoard, getBoards(stage).completeBoard)) {
 				return {
 					state: {...state, penaltySeconds: state.penaltySeconds + PENALTY_SECONDS},
 					replies: [message(`:seyaroka: ペナルティ: +${PENALTY_SECONDS}秒`)],
@@ -196,10 +209,10 @@ const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 			}
 			const newState = {...state, board, hand, seen: state.seen + 1};
 			const replies = [message(boardString(board))];
-			if (isFinishedAhokusaBoard(board, stage.completeBoard)) {
+			if (isFinishedAhokusaBoard(board, getBoards(stage).completeBoard)) {
 				let minHandInfo = '';
 				if (isAhokusaKind(stage)) {
-					const minHand = getHandMap(stage).get(boardString(stage.startBoard))?.[0];
+					const minHand = getHandMap(stage).get(boardString(getBoards(stage).startBoard))?.[0];
 					if (minHand !== undefined) {
 						minHandInfo = `（${hand === minHand ? ':tada:最短' : `最短：${minHand}手`}）`;
 					}
@@ -213,7 +226,7 @@ const ahokusa: StageEngine<TsgbotGamesRelayAhokusaStage, AhokusaState> = {
 		return {state, replies: []};
 	},
 	timeoutMessages: (stage) => [
-		message(`時間切れです:cry:\nこの盤面は${isSolvableAhokusaBoard(stage.startBoard, stage.completeBoard) ? '成立' : '不成立'}でした`),
+		message(`時間切れです:cry:\nこの盤面は${isSolvableAhokusaBoard(getBoards(stage).startBoard, getBoards(stage).completeBoard) ? '成立' : '不成立'}でした`),
 	],
 };
 

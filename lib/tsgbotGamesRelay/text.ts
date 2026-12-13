@@ -72,7 +72,8 @@ export const formatFixed = (value: number, digits: number) => {
 export const formatMinutesSeconds = (seconds: number) => {
 	const minutes = Math.floor(seconds / 60);
 	const rest = seconds - minutes * 60;
-	return `${minutes}分${rest.toFixed(1)}秒`;
+	// As qrcode-quiz formats the answer time
+	return minutes > 0 ? `${minutes}分${rest.toFixed(1)}秒` : `${rest.toFixed(1)}秒`;
 };
 
 /** A deterministic index from a string, to pick a fixed random choice for a stage */
