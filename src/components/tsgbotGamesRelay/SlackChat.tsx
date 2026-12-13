@@ -98,6 +98,12 @@ const SlackChat = (props: Props) => {
 		setInput('');
 	};
 
+	const handleKeyDown = (event: KeyboardEvent) => {
+		if (event.key === 'Enter' && !event.isComposing && event.keyCode !== 229) {
+			submit(event);
+		}
+	};
+
 	return (
 		<div class={styles.chat}>
 			<div class={styles.messages} ref={listRef} onScroll={handleScroll} aria-live="polite">
@@ -160,6 +166,7 @@ const SlackChat = (props: Props) => {
 					}}
 					value={input()}
 					onChange={(_event, value) => setInput(value)}
+					onKeyDown={handleKeyDown}
 					placeholder={props.placeholder ?? 'メッセージを送信'}
 					disabled={!props.canPost}
 					size="small"
