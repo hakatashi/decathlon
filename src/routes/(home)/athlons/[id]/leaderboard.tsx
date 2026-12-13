@@ -145,7 +145,7 @@ const RankingTable = (props: RankingTableProps) => {
 					<For each={ranking()}>
 						{(userEntry) => {
 							const isRef = () => Boolean(userEntry.referenceRecordId);
-							const isMe = !isRef() && authState?.data?.uid === userEntry.userId;
+							const isMe = () => !isRef() && authState?.data?.uid === userEntry.userId;
 
 							const isRookie = createMemo(() => {
 								if (isRef() || !props.rookieThresholdId) {
@@ -170,7 +170,7 @@ const RankingTable = (props: RankingTableProps) => {
 								if (isRef()) {
 									return grey[100];
 								}
-								if (isMe) {
+								if (isMe()) {
 									return blue[50];
 								}
 								return undefined;

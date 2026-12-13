@@ -565,101 +565,102 @@ const AthlonGame = () => {
 					)}
 				</Collection>
 				<Collection data={gameData}>
-					{(game) => {
-						const uid = authState.data?.uid;
-						if (!uid) {
-							return null;
-						}
-						const scoreRef = doc(db, 'games', game.id, 'scores', uid) as DocumentReference<Score>;
-						const scoreData = useFirestore(scoreRef);
+					{(game) => (
+						// Collection runs its children untracked, so the uid has to be read by a keyed Show to follow the sign-in state.
+						<Show when={authState.data?.uid} keyed>
+							{(uid) => {
+								const scoreRef = doc(db, 'games', game.id, 'scores', uid) as DocumentReference<Score>;
+								const scoreData = useFirestore(scoreRef);
 
-						const functions = getFunctions();
-						const resetGameSubmission = httpsCallable(functions, 'resetGameSubmission');
+								const functions = getFunctions();
+								const resetGameSubmission = httpsCallable(functions, 'resetGameSubmission');
 
-						const handleScoreSubmit = async (score: number, tiebreakScore: number) => {
-							if (athlonData?.data?.id) {
-								await setDoc(scoreRef, {
-									athlon: doc(db, 'athlons', athlonData?.data?.id),
-									rawScore: score,
-									user: uid,
-									tiebreakScore,
-								});
-							}
-							setScoreRecordDialogOpen(false);
-						};
-
-						const handleReset = async (targetUserId?: string) => {
-							await resetGameSubmission({
-								gameId: game.id,
-								...targetUserId === undefined ? {} : {userId: targetUserId},
-							});
-
-							// ローカルに保存された進捗は自分自身のリセットのときだけ消す
-							if (targetUserId === undefined || targetUserId === uid) {
-								if (game.rule.path === 'gameRules/typing-japanese') {
-									resetTypingJapanese(game.id);
-								}
-								if (game.rule.path === 'gameRules/cnn-reversing') {
-									resetCnnReversing(game.id);
-								}
-								if (game.rule.path === 'gameRules/listening-math') {
-									resetListeningMath(game.id);
-								}
-							}
-
-							setResetDialogOpen(false);
-						};
-
-						const handleCloseDialog = () => {
-							setScoreRecordDialogOpen(false);
-							setResetDialogOpen(false);
-						};
-
-						createEffect(() => {
-							if (typeof scoreData.data?.rawScore === 'number') {
-								setMyScore(scoreData.data.rawScore.toString());
-							}
-						});
-
-						return (
-							<>
-								<Doc
-									data={scoreData}
-									fallback={
-										<ScoreRecordDialog
-											open={scoreRecordDialogOpen()}
-											scoreInputNote={game.scoreInputNote}
-											scoreConfigurationType={game.scoreConfiguration.type}
-											maxRawScore={game.maxRawScore}
-											hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
-											onSubmit={handleScoreSubmit}
-											onClose={handleCloseDialog}
-										/>
+								const handleScoreSubmit = async (score: number, tiebreakScore: number) => {
+									if (athlonData?.data?.id) {
+										await setDoc(scoreRef, {
+											athlon: doc(db, 'athlons', athlonData?.data?.id),
+											rawScore: score,
+											user: uid,
+											tiebreakScore,
+										});
 									}
-								>
-									{(score) => (
-										<ScoreRecordDialog
-											open={scoreRecordDialogOpen()}
-											scoreInputNote={game.scoreInputNote}
-											scoreConfigurationType={game.scoreConfiguration.type}
-											maxRawScore={game.maxRawScore}
-											hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
-											onSubmit={handleScoreSubmit}
+									setScoreRecordDialogOpen(false);
+								};
+
+								const handleReset = async (targetUserId?: string) => {
+									await resetGameSubmission({
+										gameId: game.id,
+										...targetUserId === undefined ? {} : {userId: targetUserId},
+									});
+
+									// ローカルに保存された進捗は自分自身のリセットのときだけ消す
+									if (targetUserId === undefined || targetUserId === uid) {
+										if (game.rule.path === 'gameRules/typing-japanese') {
+											resetTypingJapanese(game.id);
+										}
+										if (game.rule.path === 'gameRules/cnn-reversing') {
+											resetCnnReversing(game.id);
+										}
+										if (game.rule.path === 'gameRules/listening-math') {
+											resetListeningMath(game.id);
+										}
+									}
+
+									setResetDialogOpen(false);
+								};
+
+								const handleCloseDialog = () => {
+									setScoreRecordDialogOpen(false);
+									setResetDialogOpen(false);
+								};
+
+								createEffect(() => {
+									if (typeof scoreData.data?.rawScore === 'number') {
+										setMyScore(scoreData.data.rawScore.toString());
+									}
+								});
+
+								return (
+									<>
+										<Doc
+											data={scoreData}
+											fallback={
+												<ScoreRecordDialog
+													open={scoreRecordDialogOpen()}
+													scoreInputNote={game.scoreInputNote}
+													scoreConfigurationType={game.scoreConfiguration.type}
+													maxRawScore={game.maxRawScore}
+													hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
+													onSubmit={handleScoreSubmit}
+													onClose={handleCloseDialog}
+												/>
+											}
+										>
+											{(score) => (
+												<ScoreRecordDialog
+													open={scoreRecordDialogOpen()}
+													scoreInputNote={game.scoreInputNote}
+													scoreConfigurationType={game.scoreConfiguration.type}
+													maxRawScore={game.maxRawScore}
+													hasElapsedTiebreak={game.rule.path === 'gameRules/atcoder'}
+													onSubmit={handleScoreSubmit}
+													onClose={handleCloseDialog}
+													defaultValue={score.rawScore}
+													defaultTiebreakValue={score.tiebreakScore}
+												/>
+											)}
+										</Doc>
+										<ResetDialog
+											open={resetDialogOpen()}
 											onClose={handleCloseDialog}
-											defaultValue={score.rawScore}
-											defaultTiebreakValue={score.tiebreakScore}
+											onReset={handleReset}
+											isAdmin={isGameAdmin()}
 										/>
-									)}
-								</Doc>
-								<ResetDialog
-									open={resetDialogOpen()}
-									onClose={handleCloseDialog}
-									onReset={handleReset}
-									isAdmin={isGameAdmin()}
-								/>
-							</>
-						);
-					}}
+									</>
+								);
+							}}
+						</Show>
+					)}
 				</Collection>
 			</Container>
 		</main>

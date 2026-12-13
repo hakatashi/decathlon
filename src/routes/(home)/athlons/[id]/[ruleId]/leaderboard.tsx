@@ -164,10 +164,10 @@ const Leaderboard = () => {
 														<>
 															<For each={rankedScores()}>
 																{(score) => {
-																	const isMe = authState?.data?.uid === score.id;
+																	const isMe = () => authState?.data?.uid === score.id;
 
 																	return (
-																		<TableRow sx={isMe ? {backgroundColor: blue[50]} : {}}>
+																		<TableRow sx={isMe() ? {backgroundColor: blue[50]} : {}}>
 																			<TableCell>
 																				<Show when={!score.isAuthor}>
 																					{score.rank + 1}
