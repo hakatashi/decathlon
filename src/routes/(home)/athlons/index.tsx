@@ -2,7 +2,7 @@ import {A} from '@solidjs/router';
 import {Typography, Container, Divider, Stack} from '@suid/material';
 import {collection, collectionGroup, CollectionReference, getFirestore, orderBy, Query, query} from 'firebase/firestore';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
-import {For, Show} from 'solid-js';
+import {createMemo, For, Show} from 'solid-js';
 import styles from './index.module.css';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
@@ -62,10 +62,12 @@ const Athlons = () => {
 									<Doc data={athlonRankingsData}>
 										{(athlonRankings) => {
 											// The collection group also matches the weekly rankings, which are the only entries with `week`.
-											const athlonRanking = athlonRankings
+											// Doc runs its children untracked and the array proxy keeps its identity across snapshots,
+											// so the derivation must be a memo to follow later snapshots (e.g. the server one after a cached one).
+											const athlonRanking = createMemo(() => athlonRankings
 												.filter((ranking) => ranking.athlonId === athlon.id)
 												.filter((ranking) => ranking.week === undefined && !ranking.referenceRecordId)
-												.sort((a, b) => a.rank - b.rank);
+												.sort((a, b) => a.rank - b.rank));
 
 											return (
 												<>
@@ -75,7 +77,7 @@ const Athlons = () => {
 														justifyContent="center"
 														sx={{display: 'inline-flex', mt: 5}}
 													>
-														<For each={athlonRanking.slice(0, 5)}>
+														<For each={athlonRanking().slice(0, 5)}>
 															{(rank, j) => (
 																<Stack direction="row" px={1}>
 																	<Show when={j() === 0}>
@@ -94,7 +96,7 @@ const Athlons = () => {
 														component="p"
 														textAlign="center"
 													>
-														参加者: {athlonRanking.length} 人
+														参加者: {athlonRanking().length} 人
 													</Typography>
 												</>
 											);

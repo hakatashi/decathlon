@@ -134,7 +134,8 @@ const Leaderboard = () => {
 										<TableBody>
 											<Show when={officialScores()} keyed>
 												{(scores) => {
-													const rankedScores = calculateGameRanking(game, scores);
+													// Memoized because Show runs its children untracked and `scores` keeps its identity across snapshots.
+													const rankedScores = createMemo(() => calculateGameRanking(game, scores));
 
 													const isGameEnded = createMemo(() => {
 														if (!game.endAt) {
@@ -161,7 +162,7 @@ const Leaderboard = () => {
 
 													return (
 														<>
-															<For each={rankedScores}>
+															<For each={rankedScores()}>
 																{(score) => {
 																	const isMe = authState?.data?.uid === score.id;
 
