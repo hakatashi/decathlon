@@ -17,7 +17,7 @@ import {isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import {Bitmap, drawEllipse, drawLine, drawRect, floodFill, Point, renderBitmap, Segment, stamp} from '~/lib/bitmapPaint';
 import {CNN_IMAGE_SIZE, CnnModel, decodeCnnImage, encodeCnnImage, parseCnnModel, runCnn} from '~/lib/cnn';
 import type {CnnReversingConfiguration, CnnReversingSubmission, Game, Score, UseFireStoreReturn, User} from '~/lib/schema';
@@ -193,8 +193,6 @@ const CnnReversing = () => {
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
 	const user = useUser();
-
-	setArenaTitle('CNNリバーシング');
 
 	const [submissionData, setSubmissionData] = createSignal<UseFireStoreReturn<CnnReversingSubmission | null | undefined> | null>(null);
 	createEffect(() => {

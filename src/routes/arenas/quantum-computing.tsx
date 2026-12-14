@@ -12,7 +12,6 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle} from '~/lib/arenaHeader';
 import {Athlon, Game, QuantumComputingConfiguration, QuantumComputingSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 type GamePhase = 'loading' | 'waiting' | 'playing' | 'finished';
@@ -466,8 +465,6 @@ const QuantumComputing = () => {
 	});
 
 	const adminViewingUnpublished = createMemo(() => phase() === 'waiting' && isGameAdmin());
-
-	setArenaTitle('diff');
 
 	createEffect(() => {
 		const userData = user();

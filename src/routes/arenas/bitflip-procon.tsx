@@ -17,7 +17,7 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
 
 type Phase = 'loading' | 'waiting' | 'playing' | 'finished';
@@ -676,8 +676,6 @@ const BitflipProcon = () => {
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('bitflip競プロ');
 
 	// Submission statuses of all the participants are public in this game
 	createEffect(() => {

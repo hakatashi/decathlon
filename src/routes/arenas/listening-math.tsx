@@ -8,7 +8,7 @@ import {isGamePublished} from '~/../lib/advent';
 import Doc from '~/components/Doc';
 import MathText from '~/components/MathText';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import {getGamePath} from '~/lib/const';
 import {buildSchedule, DEFAULT_FINISH_DELAY_SECONDS, DEFAULT_INTERVAL_SECONDS, getPosition} from '~/lib/listeningMath';
 import type {Game, ListeningMathConfiguration} from '~/lib/schema';
@@ -482,8 +482,6 @@ const ListeningMath = () => {
 	const db = getFirestore(app);
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('リスニング数学');
 
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {

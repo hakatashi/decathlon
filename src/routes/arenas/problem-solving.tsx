@@ -25,7 +25,7 @@ import PostFreezeChip from '~/components/PostFreezeChip';
 import ProblemSolvingMatrix, {MatrixBoard} from '~/components/ProblemSolvingMatrix';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import type {Game, GameParticipation, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
 import useFrozenRecords from '~/lib/useFrozenRecords';
 import useParticipation from '~/lib/useParticipation';
@@ -738,8 +738,6 @@ const ProblemSolving = () => {
 	const db = getFirestore(app);
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('解答提出');
 
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {

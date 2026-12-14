@@ -19,7 +19,7 @@ import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import type {Athlon, ControlContestConfiguration, ControlContestRanking, ControlContestSubmission, ControlContestSubmissionTrace, Game, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 
@@ -578,8 +578,6 @@ const ControlContest = () => {
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('制御コンテスト');
 
 	const [now, setNow] = createSignal(Date.now());
 	const timer = setInterval(() => setNow(Date.now()), 1000);

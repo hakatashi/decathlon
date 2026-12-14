@@ -27,7 +27,7 @@ import Doc from '~/components/Doc';
 import ParticipationGate from '~/components/ParticipationGate';
 import SlackChat from '~/components/tsgbotGamesRelay/SlackChat';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import type {
 	Game,
 	Score,
@@ -609,8 +609,6 @@ const TsgbotGamesRelay = () => {
 	const db = getFirestore(app);
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('tsgbot-gamesリレー');
 
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {

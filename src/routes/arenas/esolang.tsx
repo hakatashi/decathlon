@@ -65,7 +65,6 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle} from '~/lib/arenaHeader';
 import type {
 	EsolangBoxLanguage,
 	EsolangConfiguration,
@@ -1192,8 +1191,6 @@ const Esolang = () => {
 	});
 
 	const adminViewingUnpublished = createMemo(() => phase() === 'waiting' && isGameAdmin());
-
-	setArenaTitle('難解プログラミング言語');
 
 	createEffect(() => {
 		const userData = user();
