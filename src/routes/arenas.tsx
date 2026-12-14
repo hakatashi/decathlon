@@ -8,6 +8,7 @@ import {createContext, createEffect, createMemo, createSignal, Show} from 'solid
 import styles from './arenas.module.css';
 import Doc from '~/components/Doc';
 import LoginRequiredDialog from '~/components/LoginRequiredDialog';
+import PageTitle from '~/components/PageTitle';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {arenaTitle, headerText} from '~/lib/arenaHeader';
 import {getGamePath} from '~/lib/const';
@@ -57,6 +58,9 @@ const ArenasLayout = (props: RouteSectionProps) => {
 
 	return (
 		<div class={styles.wrap}>
+			<Show when={arenaTitle()}>
+				<PageTitle>{arenaTitle()}</PageTitle>
+			</Show>
 			<AppBar position="static" class={styles.header}>
 				<Toolbar variant="dense">
 					<Typography variant="h6" color="inherit" component="h1">
