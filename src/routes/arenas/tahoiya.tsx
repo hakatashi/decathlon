@@ -19,13 +19,13 @@ import {collection, CollectionReference, deleteDoc, doc, DocumentReference, getF
 import {getFunctions, httpsCallable} from 'firebase/functions';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './tahoiya.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {DEFAULT_MAX_DECOYS, getMeaningId, getRegistrationEndAt, MAX_MEANING_LENGTH, TAHOIYA_POINTS} from '~/../lib/tahoiya';
 import Doc from '~/components/Doc';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {
 	Game,
 	Score,

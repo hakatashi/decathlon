@@ -6,7 +6,7 @@ import {addDoc, collection, CollectionReference, doc, DocumentReference, getFire
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import type {QueryExecResult} from 'sql.js';
-import {setArenaTitle, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
@@ -14,6 +14,7 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle} from '~/lib/arenaHeader';
 import {Game, SqlConfiguration, SqlSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 interface MainTabProps {

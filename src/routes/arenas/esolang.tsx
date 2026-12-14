@@ -55,7 +55,7 @@ import {
 	Show,
 	Switch,
 } from 'solid-js';
-import {setArenaTitle, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './esolang.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
@@ -65,6 +65,7 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle} from '~/lib/arenaHeader';
 import type {
 	EsolangBoxLanguage,
 	EsolangConfiguration,

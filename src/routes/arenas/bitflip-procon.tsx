@@ -6,7 +6,7 @@ import {Bytes, collection, CollectionReference, doc, DocumentReference, getDoc, 
 import {getStorage, ref} from 'firebase/storage';
 import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, setHeaderText, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './bitflip-procon.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {countBitflips} from '~/../lib/bitflip';
@@ -17,6 +17,7 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
 
 type Phase = 'loading' | 'waiting' | 'playing' | 'finished';

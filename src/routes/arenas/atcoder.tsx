@@ -5,7 +5,6 @@ import {getAuth} from 'firebase/auth';
 import {doc, DocumentReference, getFirestore, serverTimestamp, setDoc} from 'firebase/firestore';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './atcoder.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {
@@ -19,6 +18,7 @@ import {
 import type {AtcoderSubmission} from '~/../lib/atcoderVirtual';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {AtcoderVirtualConfiguration, AtcoderVirtualParticipation, Game, Score, UseFireStoreReturn} from '~/lib/schema';
 
 /** Cooldown of the refresh button, to reduce the load on the AtCoder Problems API */

@@ -4,7 +4,7 @@ import dayjs from 'dayjs';
 import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, orderBy, query, serverTimestamp, where} from 'firebase/firestore';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './quantum-computing.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import Collection from '~/components/Collection';
@@ -12,6 +12,7 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle} from '~/lib/arenaHeader';
 import {Athlon, Game, QuantumComputingConfiguration, QuantumComputingSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 type GamePhase = 'loading' | 'waiting' | 'playing' | 'finished';

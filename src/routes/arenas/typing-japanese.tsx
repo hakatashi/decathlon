@@ -8,11 +8,12 @@ import {getFunctions, httpsCallable} from 'firebase/functions';
 import {last} from 'remeda';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, onMount, Show} from 'solid-js';
-import {headerText, setArenaTitle, setHeaderText, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './typing-japanese.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {headerText, setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import {Game, TypingJapaneseConfiguration, TypingJapaneseSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 interface OnGameFinishedDialogProps {

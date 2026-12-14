@@ -6,7 +6,7 @@ import dayjs from 'dayjs';
 import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, orderBy, query, serverTimestamp, where} from 'firebase/firestore';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, setHeaderText, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './control-contest.module.css';
 import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import {parseControlTraceFile} from '~/../lib/controlContest';
@@ -19,6 +19,7 @@ import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {Athlon, ControlContestConfiguration, ControlContestRanking, ControlContestSubmission, ControlContestSubmissionTrace, Game, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 

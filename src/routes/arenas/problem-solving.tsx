@@ -5,7 +5,6 @@ import {getAuth} from 'firebase/auth';
 import {addDoc, collection, CollectionReference, doc, DocumentReference, getFirestore, query, serverTimestamp, setDoc, where} from 'firebase/firestore';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './problem-solving.module.css';
 import {getParticipationDeadline, isGamePublished} from '~/../lib/advent';
 import {
@@ -26,6 +25,7 @@ import PostFreezeChip from '~/components/PostFreezeChip';
 import ProblemSolvingMatrix, {MatrixBoard} from '~/components/ProblemSolvingMatrix';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {Game, GameParticipation, ProblemSolvingConfiguration, ProblemSolvingHintOpening, ProblemSolvingProblem, ProblemSolvingSubmission, Score, UseFireStoreReturn} from '~/lib/schema';
 import useFrozenRecords from '~/lib/useFrozenRecords';
 import useParticipation from '~/lib/useParticipation';

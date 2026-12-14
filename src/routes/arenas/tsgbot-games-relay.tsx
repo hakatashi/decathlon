@@ -9,7 +9,6 @@ import remarkGfm from 'remark-gfm';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
 import {SolidMarkdown} from 'solid-markdown';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './tsgbot-games-relay.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {
@@ -28,6 +27,7 @@ import Doc from '~/components/Doc';
 import ParticipationGate from '~/components/ParticipationGate';
 import SlackChat from '~/components/tsgbotGamesRelay/SlackChat';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {
 	Game,
 	Score,

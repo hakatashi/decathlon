@@ -8,7 +8,7 @@ import {addDoc, collection, CollectionReference, doc, DocumentReference, getFire
 import {floor, zip} from 'remeda';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
@@ -18,6 +18,7 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle} from '~/lib/arenaHeader';
 import {codegolfLanguageAllowList} from '~/lib/const';
 import {CodegolfSubmission, Game, CodegolfRanking, UseFireStoreReturn, CodegolfConfiguration} from '~/lib/schema';
 
