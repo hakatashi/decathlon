@@ -562,6 +562,9 @@ export type ProblemSolvingValidator =
 	/** ひらがなのみで構成された回文であること */
 	{type: 'hiragana-palindrome'} |
 
+	/** ひらがなのみで構成され、濁点・半濁点の有無や小書き文字の大小を区別せずに回文であること */
+	{type: 'hiragana-loose-palindrome'} |
+
 	/** 文字を並べ替えると `target` (正規化後) と一致すること */
 	{type: 'sorted-chars-match', target: string};
 

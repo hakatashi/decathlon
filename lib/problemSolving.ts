@@ -24,6 +24,33 @@ export const normalizeAnswer = (input: string, normalizer: ProblemSolvingNormali
 
 const isHiraganaOnly = (input: string) => (/^[ぁ-ゖー]+$/).test(input);
 
+const SMALL_TO_LARGE_HIRAGANA: Record<string, string> = {
+	ぁ: 'あ',
+	ぃ: 'い',
+	ぅ: 'う',
+	ぇ: 'え',
+	ぉ: 'お',
+	っ: 'つ',
+	ゃ: 'や',
+	ゅ: 'ゆ',
+	ょ: 'よ',
+	ゎ: 'わ',
+	ゕ: 'か',
+	ゖ: 'け',
+};
+
+const normalizeLooseHiragana = (input: string) => (
+	input
+		.normalize('NFD')
+		.replaceAll(/[\u3099\u309A]/g, '')
+		.replaceAll(/[ぁぃぅぇぉっゃゅょゎゕゖ]/g, (char) => SMALL_TO_LARGE_HIRAGANA[char] ?? char)
+);
+
+const isPalindrome = (input: string) => {
+	const chars = [...input];
+	return chars.join('') === chars.reverse().join('');
+};
+
 const sortChars = (input: string) => [...input].sort().join('');
 
 /**
@@ -41,12 +68,12 @@ export const validateAnswer = (
 	if (validator?.type === 'hiragana-only') {
 		return isHiraganaOnly(normalized) ? null : 'ひらがなだけで入力してください';
 	}
-	if (validator?.type === 'hiragana-palindrome') {
+	if (validator?.type === 'hiragana-palindrome' || validator?.type === 'hiragana-loose-palindrome') {
 		if (!isHiraganaOnly(normalized)) {
 			return 'ひらがなだけで入力してください';
 		}
-		const chars = [...normalized];
-		return chars.join('') === chars.reverse().join('') ? null : '回文になっていません';
+		const target = validator.type === 'hiragana-loose-palindrome' ? normalizeLooseHiragana(normalized) : normalized;
+		return isPalindrome(target) ? null : '回文になっていません';
 	}
 	if (validator?.type === 'sorted-chars-match') {
 		const target = normalizeAnswer(validator.target, normalizer);

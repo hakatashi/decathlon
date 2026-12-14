@@ -25,8 +25,21 @@ test('validators', () => {
 	expect(validateAnswer('', undefined)).not.toBeNull();
 	expect(validateAnswer('abc', {type: 'none'})).toBeNull();
 	expect(validateAnswer('しんぶんし', {type: 'hiragana-palindrome'})).toBeNull();
+	expect(validateAnswer('だんすがすんた', {type: 'hiragana-palindrome'})).not.toBeNull();
+	expect(validateAnswer('やったつや', {type: 'hiragana-palindrome'})).not.toBeNull();
 	expect(validateAnswer('しんぶん', {type: 'hiragana-palindrome'})).not.toBeNull();
 	expect(validateAnswer('シンブンシ', {type: 'hiragana-palindrome'})).not.toBeNull();
+	expect(validateAnswer('しんぶんし', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('だんすがすんた', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('ぱんつはつんば', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('うゔ', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('やったつや', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('きゅううゆき', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('ぁあ', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('らーめーら', {type: 'hiragana-loose-palindrome'})).toBeNull();
+	expect(validateAnswer('らーあ', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
+	expect(validateAnswer('しんぶん', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
+	expect(validateAnswer('ダンスガスンダ', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
 	expect(validateAnswer('かな', {type: 'hiragana-only'})).toBeNull();
 	expect(validateAnswer('かな1', {type: 'hiragana-only'})).not.toBeNull();
 	expect(validateAnswer('cba', {type: 'sorted-chars-match', target: 'abc'})).toBeNull();
@@ -38,6 +51,14 @@ test('isCorrectAnswer normalizes both sides', async () => {
 	expect(await isCorrectAnswer(normalizeAnswer('ネコ', 'loose'), problem)).toBe(true);
 	expect(await isCorrectAnswer(normalizeAnswer('ＣＡＴ', 'loose'), problem)).toBe(true);
 	expect(await isCorrectAnswer(normalizeAnswer('いぬ', 'loose'), problem)).toBe(false);
+
+	const loosePalindromeProblem = {
+		answers: ['だんすがすんた'],
+		normalizer: 'nfkc-ignore-space' as const,
+		validator: {type: 'hiragana-loose-palindrome' as const},
+	};
+	expect(await isCorrectAnswer(normalizeAnswer('だんすがすんた', loosePalindromeProblem.normalizer), loosePalindromeProblem)).toBe(true);
+	expect(await isCorrectAnswer(normalizeAnswer('たんすかすんた', loosePalindromeProblem.normalizer), loosePalindromeProblem)).toBe(false);
 });
 
 test('sha256Hex', async () => {
