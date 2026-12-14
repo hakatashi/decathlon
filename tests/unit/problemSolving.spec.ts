@@ -40,6 +40,12 @@ test('validators', () => {
 	expect(validateAnswer('らーあ', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
 	expect(validateAnswer('しんぶん', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
 	expect(validateAnswer('ダンスガスンダ', {type: 'hiragana-loose-palindrome'})).not.toBeNull();
+	expect(validateAnswer('あああ', {type: 'hiragana-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: ['しんぶんし']})).toBe('5文字で入力してください');
+	expect(validateAnswer('あああああ', {type: 'hiragana-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: ['しんぶんし']})).toBeNull();
+	expect(validateAnswer('あああ', {type: 'hiragana-loose-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: ['だんすがすんた']})).toBe('7文字で入力してください');
+	expect(validateAnswer('だんすがすんた', {type: 'hiragana-loose-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: ['だんすがすんた']})).toBeNull();
+	expect(validateAnswer('ああああ', {type: 'hiragana-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: ['いいいいい', 'ううう']})).toBe('3・5文字で入力してください');
+	expect(validateAnswer('あああ', {type: 'hiragana-palindrome'}, {normalizer: 'nfkc-ignore-space', answers: []})).toBeNull();
 	expect(validateAnswer('かな', {type: 'hiragana-only'})).toBeNull();
 	expect(validateAnswer('かな1', {type: 'hiragana-only'})).not.toBeNull();
 	expect(validateAnswer('cba', {type: 'sorted-chars-match', target: 'abc'})).toBeNull();

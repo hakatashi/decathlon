@@ -60,8 +60,9 @@ const sortChars = (input: string) => [...input].sort().join('');
 export const validateAnswer = (
 	normalized: string,
 	validator: ProblemSolvingValidator | undefined,
-	normalizer: ProblemSolvingNormalizer = DEFAULT_NORMALIZER,
+	options: {normalizer?: ProblemSolvingNormalizer, answers?: string[]} = {},
 ): string | null => {
+	const {normalizer = DEFAULT_NORMALIZER, answers} = options;
 	if (normalized.length === 0) {
 		return '回答を入力してください';
 	}
@@ -71,6 +72,13 @@ export const validateAnswer = (
 	if (validator?.type === 'hiragana-palindrome' || validator?.type === 'hiragana-loose-palindrome') {
 		if (!isHiraganaOnly(normalized)) {
 			return 'ひらがなだけで入力してください';
+		}
+		if (answers && answers.length > 0) {
+			const allowedLengths = [...new Set(answers.map((answer) => [...normalizeAnswer(answer, normalizer)].length))];
+			if (!allowedLengths.includes([...normalized].length)) {
+				const expectedText = allowedLengths.sort((a, b) => a - b).join('・');
+				return `${expectedText}文字で入力してください`;
+			}
 		}
 		const target = validator.type === 'hiragana-loose-palindrome' ? normalizeLooseHiragana(normalized) : normalized;
 		return isPalindrome(target) ? null : '回文になっていません';

@@ -78,7 +78,10 @@ const ProblemCard = (props: ProblemCardProps) => {
 		if (props.problem.matrix) {
 			return validateMatrixAnswer(matrixValues(), props.problem.matrix);
 		}
-		return validateAnswer(normalized(), props.problem.validator, props.problem.normalizer);
+		return validateAnswer(normalized(), props.problem.validator, {
+			normalizer: props.problem.normalizer,
+			answers: props.problem.answers,
+		});
 	});
 	const isSolved = createMemo(() => props.result !== undefined);
 
@@ -518,7 +521,10 @@ const ProblemSolvingArena = (props: {game: Game, gameId: string}) => {
 			throw new Error('ログインしてください');
 		}
 		const normalized = normalizeAnswer(answer, problem.normalizer);
-		if (validateAnswer(normalized, problem.validator, problem.normalizer) !== null) {
+		if (validateAnswer(normalized, problem.validator, {
+			normalizer: problem.normalizer,
+			answers: problem.answers,
+		}) !== null) {
 			throw new Error('有効な回答ではありません');
 		}
 		if (problem.matrix && validateMatrixAnswer(parseMatrixBoard(answer, problem.matrix), problem.matrix) !== null) {
