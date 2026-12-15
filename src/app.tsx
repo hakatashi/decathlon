@@ -1,4 +1,4 @@
-import {MetaProvider} from '@solidjs/meta';
+import {MetaProvider, Title} from '@solidjs/meta';
 import {Router} from '@solidjs/router';
 import {FileRoutes} from '@solidjs/start/router';
 import {initializeApp} from 'firebase/app';
@@ -28,6 +28,8 @@ const App = () => (
 		<Router
 			root={(props) => (
 				<MetaProvider>
+					{/* Default title; pages override it with <PageTitle> (the later <Title> wins) */}
+					<Title>Decathlon</Title>
 					<Suspense>
 						{props.children}
 					</Suspense>
