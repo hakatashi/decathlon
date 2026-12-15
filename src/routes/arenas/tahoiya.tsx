@@ -25,7 +25,7 @@ import {DEFAULT_MAX_DECOYS, getMeaningId, getRegistrationEndAt, MAX_MEANING_LENG
 import Doc from '~/components/Doc';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import type {
 	Game,
 	Score,
@@ -701,8 +701,6 @@ const Tahoiya = () => {
 	const db = getFirestore(app);
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('たほいや');
 
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {

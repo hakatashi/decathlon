@@ -17,7 +17,6 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle} from '~/lib/arenaHeader';
 import {Game, PromptEngineeringConfiguration, PromptEngineeringPhase, PromptEngineeringResult, PromptEngineeringSubmission, PromptEngineeringVote, UseFireStoreReturn} from '~/lib/schema';
 
 interface SubmissionTabProps {
@@ -498,8 +497,6 @@ const PromptEngineering = () => {
 			orderBy('seed', 'asc'),
 		),
 	);
-
-	setArenaTitle('diff');
 
 	createEffect(() => {
 		const userData = user();

@@ -18,7 +18,6 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle} from '~/lib/arenaHeader';
 import {codegolfLanguageAllowList} from '~/lib/const';
 import {CodegolfSubmission, Game, CodegolfRanking, UseFireStoreReturn, CodegolfConfiguration} from '~/lib/schema';
 
@@ -534,8 +533,6 @@ const Codegolf = () => {
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('コードゴルフ');
 
 	createEffect(() => {
 		const userData = user();

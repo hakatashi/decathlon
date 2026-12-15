@@ -13,7 +13,7 @@ import styles from './typing-japanese.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {headerText, setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {headerText, setHeaderText} from '~/lib/arenaHeader';
 import {Game, TypingJapaneseConfiguration, TypingJapaneseSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 interface OnGameFinishedDialogProps {
@@ -137,8 +137,6 @@ const TypingJapanese = () => {
 	const [phase, setPhase] = createSignal<'loading' | 'waiting' | 'playing' | 'finished'>('loading');
 	const [config, setConfig] = createSignal<TypingJapaneseConfiguration>({version: 1});
 	const [textareaEl, setTextareaEl] = createSignal<HTMLTextAreaElement | null>(null);
-
-	setArenaTitle('タイピング (日本語)');
 
 	onMount(() => {
 		const savedText = localStorage.getItem(`typing-japanese_${gameId}_autosave`);

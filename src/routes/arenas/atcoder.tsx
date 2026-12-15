@@ -18,7 +18,7 @@ import {
 import type {AtcoderSubmission} from '~/../lib/atcoderVirtual';
 import Doc from '~/components/Doc';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
+import {setHeaderText} from '~/lib/arenaHeader';
 import type {AtcoderVirtualConfiguration, AtcoderVirtualParticipation, Game, Score, UseFireStoreReturn} from '~/lib/schema';
 
 /** Cooldown of the refresh button, to reduce the load on the AtCoder Problems API */
@@ -476,8 +476,6 @@ const Atcoder = () => {
 	const db = getFirestore(app);
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('競技プログラミング');
 
 	createEffect(() => {
 		if (gameData.data === null || gameData.error) {

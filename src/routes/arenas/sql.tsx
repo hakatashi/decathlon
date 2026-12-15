@@ -14,7 +14,6 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {setArenaTitle} from '~/lib/arenaHeader';
 import {Game, SqlConfiguration, SqlSubmission, UseFireStoreReturn} from '~/lib/schema';
 
 interface MainTabProps {
@@ -651,8 +650,6 @@ const SqlContest = () => {
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
-
-	setArenaTitle('diff');
 
 	createEffect(() => {
 		const userData = user();

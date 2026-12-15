@@ -10,9 +10,9 @@ import Doc from '~/components/Doc';
 import LoginRequiredDialog from '~/components/LoginRequiredDialog';
 import PageTitle from '~/components/PageTitle';
 import PageNotFoundError from '~/lib/PageNotFoundError';
-import {arenaTitle, headerText} from '~/lib/arenaHeader';
+import {headerText} from '~/lib/arenaHeader';
 import {getGamePath} from '~/lib/const';
-import type {Game, UseFireStoreReturn, User} from '~/lib/schema';
+import type {Game, GameRule, UseFireStoreReturn, User} from '~/lib/schema';
 
 const UserContext = createContext<AuthUser>();
 
@@ -48,6 +48,15 @@ const ArenasLayout = (props: RouteSectionProps) => {
 		}
 		return '';
 	});
+
+	// The arena title is the name of the game rule (e.g. "行列推理"), shared by all arenas.
+	const [ruleData, setRuleData] = createSignal<UseFireStoreReturn<GameRule | null | undefined> | null>(null);
+	createEffect(() => {
+		if (gameData.data?.rule) {
+			setRuleData(useFirestore(gameData.data.rule as DocumentReference<GameRule>));
+		}
+	});
+	const arenaTitle = () => ruleData()?.data?.name ?? '';
 
 	const gamePath = createMemo(() => {
 		if (gameData.data) {
