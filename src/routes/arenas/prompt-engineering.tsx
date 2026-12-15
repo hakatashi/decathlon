@@ -10,13 +10,14 @@ import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, Show, Switch} from 'solid-js';
 import {createStore, produce} from 'solid-js/store';
 import {SolidMarkdown} from 'solid-markdown';
-import {setArenaTitle, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle} from '~/lib/arenaHeader';
 import {Game, PromptEngineeringConfiguration, PromptEngineeringPhase, PromptEngineeringResult, PromptEngineeringSubmission, PromptEngineeringVote, UseFireStoreReturn} from '~/lib/schema';
 
 interface SubmissionTabProps {

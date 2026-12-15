@@ -4,7 +4,6 @@ import {getAuth} from 'firebase/auth';
 import {doc, DocumentReference, getFirestore, increment, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './estimathon.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import {
@@ -28,6 +27,7 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import type {EstimathonAnswers, EstimathonConfiguration, EstimathonProblem, Game, Score, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 

@@ -3,12 +3,12 @@ import {Alert, Button, Checkbox, FormControlLabel, LinearProgress, Stack, Typogr
 import {doc, DocumentReference, getFirestore} from 'firebase/firestore';
 import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, setHeaderText} from '../arenas';
 import styles from './listening-math.module.css';
 import {isGamePublished} from '~/../lib/advent';
 import Doc from '~/components/Doc';
 import MathText from '~/components/MathText';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import {getGamePath} from '~/lib/const';
 import {buildSchedule, DEFAULT_FINISH_DELAY_SECONDS, DEFAULT_INTERVAL_SECONDS, getPosition} from '~/lib/listeningMath';
 import type {Game, ListeningMathConfiguration} from '~/lib/schema';

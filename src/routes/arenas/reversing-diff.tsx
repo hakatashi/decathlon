@@ -6,7 +6,7 @@ import {addDoc, collection, CollectionReference, doc, DocumentReference, getFire
 import {getStorage, ref} from 'firebase/storage';
 import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
-import {setArenaTitle, setHeaderText, useUser} from '../arenas';
+import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
@@ -17,6 +17,7 @@ import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {setArenaTitle, setHeaderText} from '~/lib/arenaHeader';
 import {Athlon, DiffConfiguration, Game, ReversingDiffRanking, ReversingDiffSubmission, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 

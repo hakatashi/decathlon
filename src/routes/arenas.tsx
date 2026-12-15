@@ -9,13 +9,11 @@ import styles from './arenas.module.css';
 import Doc from '~/components/Doc';
 import LoginRequiredDialog from '~/components/LoginRequiredDialog';
 import PageNotFoundError from '~/lib/PageNotFoundError';
+import {arenaTitle, headerText} from '~/lib/arenaHeader';
 import {getGamePath} from '~/lib/const';
 import type {Game, UseFireStoreReturn, User} from '~/lib/schema';
 
 const UserContext = createContext<AuthUser>();
-
-export const [headerText, setHeaderText] = createSignal<string>('');
-export const [arenaTitle, setArenaTitle] = createSignal<string>('');
 
 const ArenasLayout = (props: RouteSectionProps) => {
 	const app = useFirebaseApp();
