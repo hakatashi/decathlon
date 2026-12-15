@@ -438,14 +438,14 @@ const ResultsTab = (props: ResultsTabProps) => {
 						<TableBody>
 							<Collection data={props.submissions}>
 								{(submission, index) => {
-									const results = resultsDoc.data ?? [];
-									const result = results.find((r) => r.id === submission.id);
+									// Memoized because Collection runs its children untracked and the results may arrive after the submissions.
+									const result = createMemo(() => resultsDoc.data?.find((r) => r.id === submission.id));
 
 									return (
 										<TableRow>
 											<TableCell>{index() + 1}</TableCell>
 											<TableCell><Username userId={submission.userId}/></TableCell>
-											<TableCell align="right">{result?.parsedOutput?.haiku?.join?.(' ')}</TableCell>
+											<TableCell align="right">{result()?.parsedOutput?.haiku?.join?.(' ')}</TableCell>
 											<TableCell align="right">{submission.formatScore ?? '-'}</TableCell>
 											<TableCell align="right">{submission.rawVoteScore ?? '-'}</TableCell>
 											<TableCell align="right"><strong>{submission.score?.toFixed?.(2) ?? '-'}</strong></TableCell>
