@@ -346,7 +346,12 @@ export interface CodegolfSubmission extends DocumentData {
 	code: string,
 	size: number,
 	testcases: {
-		stdin: string,
+		// Only for games that have a secret (`CodegolfSecret`).
+		name?: string,
+		// Only for games that have a secret. Games without it treat every testcase as a sample.
+		isSample?: boolean,
+		// stdin, stdout, stderr and trace are null for the hidden testcases (non-sample testcases of a game with a secret)
+		stdin: string | null,
 		stdout: string | null,
 		stderr: string | null,
 		trace: string | null,
@@ -356,6 +361,18 @@ export interface CodegolfSubmission extends DocumentData {
 	errorMessage?: string,
 	createdAt: Timestamp,
 	executedAt: Timestamp | null,
+}
+
+// Stored at games/{gameId}/secrets/codegolf. Not readable from the clients.
+// If it exists, its testcases (including the hidden ones) are used for judging instead of `CodegolfConfiguration.testcases`,
+// which is then only the list of the samples shown in the rule.
+export interface CodegolfSecret extends DocumentData {
+	testcases: {
+		name: string,
+		input: string,
+		output: string,
+		isSample: boolean,
+	}[],
 }
 
 export type QuantumComputingResult = 'failed' | 'success' | 'error';
