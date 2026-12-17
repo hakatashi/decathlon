@@ -1258,6 +1258,19 @@ export interface TsgbotGamesRelayProgress extends DocumentData {
 	updatedAt: Timestamp,
 }
 
+/**
+ * Response of the `getTsgbotGamesRelayStats` callable function: the result of every participant in every stage.
+ * Available to participants whose run is over, to game admins and to everyone after the game has ended.
+ */
+export interface TsgbotGamesRelayStats {
+	participants: {
+		userId: string,
+
+		/** Results keyed by the stage index; stages not ended are missing */
+		results: Record<string, {status: TsgbotGamesRelayStageStatus, rawSeconds: number}>,
+	}[],
+}
+
 type Configuration =
 	DiffConfiguration |
 	BitflipProconConfiguration |

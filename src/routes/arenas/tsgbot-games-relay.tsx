@@ -26,6 +26,7 @@ import {DEFAULT_EMOJIS} from '~/../lib/tsgbotGamesRelay/emojis';
 import Doc from '~/components/Doc';
 import ParticipationGate from '~/components/ParticipationGate';
 import SlackChat from '~/components/tsgbotGamesRelay/SlackChat';
+import Stats from '~/components/tsgbotGamesRelay/Stats';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import type {
@@ -188,6 +189,7 @@ const RelayArena = (props: ArenaProps) => {
 		return uid !== undefined && (props.game.admins ?? []).includes(uid);
 	});
 	const isPublished = createMemo(() => isGamePublished(props.game, now()));
+	const isEnded = createMemo(() => Boolean(props.game.endAt && props.game.endAt.toMillis() <= now()));
 
 	// Create the progress document once the run has started
 	let creating = false;
@@ -215,6 +217,9 @@ const RelayArena = (props: ArenaProps) => {
 		const p = progress();
 		return p !== null && p.currentStage >= stages().length;
 	});
+
+	// The statistics are open once the participant's own run is over
+	const isRunOver = createMemo(() => participation.isStarted() && (isAllDone() || participation.isFinished()));
 
 	const startedAtMs = createMemo(() => progress()?.currentStageStartedAt?.toMillis() ?? null);
 
@@ -590,6 +595,14 @@ const RelayArena = (props: ArenaProps) => {
 					</ParticipationGate>
 					<Show when={participation.isStarted() && (isAllDone() || participation.isFinished())}>
 						<Results stages={stages()} progress={progress()}/>
+					</Show>
+					<Show when={authState.data?.uid ? isAdmin() || isRunOver() || isEnded() : null}>
+						<Stats
+							gameId={props.gameId}
+							uid={authState.data?.uid ?? ''}
+							stages={stages()}
+							isAdminPreview={isAdmin() && !isRunOver() && !isEnded()}
+						/>
 					</Show>
 				</Show>
 			</Show>

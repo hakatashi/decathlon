@@ -18,6 +18,7 @@ export * from './advent.js';
 export * from './submissions.js';
 export * from './executions.js';
 export * from './tahoiya.js';
+export * from './tsgbotGamesRelay.js';
 
 const SLACK_TOKEN = defineString('SLACK_TOKEN');
 

@@ -7,6 +7,7 @@ import {parseRicochetCommand, simulateRicochet} from '../../lib/tsgbotGamesRelay
 import {deserializeShogi, serializeShogi} from '../../lib/tsgbotGamesRelay/shogi.js';
 import {Color, Shogi} from '../../lib/tsgbotGamesRelay/shogi9.js';
 import {formatMinutesSeconds, isCorrectHayaoshiAnswer, normalizeNamori, normalizePocky} from '../../lib/tsgbotGamesRelay/text.js';
+import {buildRelayStageStats} from '../../lib/tsgbotGamesRelayStats.js';
 import type {
 	TsgbotGamesRelayAhokusaStage,
 	TsgbotGamesRelayAteQuizStage,
@@ -322,5 +323,22 @@ test.describe('totals', () => {
 
 	test('recommends a duration', () => {
 		expect(getRecommendedDuration([ateQuizStage({timeout: 90})], 3)).toBe((90 + 13 + 120) * 1000);
+	});
+});
+
+test.describe('buildRelayStageStats', () => {
+	test('ranks the cleared users by time and caps the seconds', () => {
+		const stats = buildRelayStageStats([100, 50], [
+			{userId: 'a', results: {0: {status: 'cleared', rawSeconds: 30}, 1: {status: 'failed', rawSeconds: 50}}},
+			{userId: 'b', results: {0: {status: 'cleared', rawSeconds: 20}, 1: {status: 'cleared', rawSeconds: 70}}},
+			{userId: 'c', results: {0: {status: 'cleared', rawSeconds: 30}}},
+			{userId: 'd', results: {0: {status: 'skipped', rawSeconds: 5}}},
+		]);
+		expect(stats[0].entries.map(({userId, rank, seconds}) => [userId, rank, seconds])).toEqual([
+			['b', 1, 20], ['a', 2, 30], ['c', 2, 30], ['d', null, 100],
+		]);
+		expect(stats[0]).toMatchObject({participantCount: 4, clearedCount: 3});
+		// A cleared time is capped at the failure seconds of the stage
+		expect(stats[1].entries.map(({userId, rank, seconds}) => [userId, rank, seconds])).toEqual([['b', 1, 50], ['a', null, 50]]);
 	});
 });
