@@ -241,7 +241,10 @@ export interface BitflipProconSubmissionCode extends DocumentData {
 export interface BitflipProconSecret extends DocumentData {
 	testcases: {
 		name: string,
-		input: string,
+		// Inline input. Firestore documents are limited to 1 MiB, so a large input is stored in Cloud Storage instead
+		input?: string,
+		// Path of the input in Cloud Storage (used when `input` is not set)
+		inputPath?: string,
 		output: string,
 		isSample: boolean,
 	}[],

@@ -489,6 +489,7 @@ service cloud.firestore {
             ) ||
             (
               isBitflipProconGame() &&
+              (!hasParticipationDuration() || isInParticipation()) &&
               isValidBitflipProconSubmission(request.resource.data, gameData(), submissionId)
             ) ||
             (
@@ -519,12 +520,13 @@ service cloud.firestore {
         allow create: if request.auth != null
                       && !isGameEnded()
                       && isBitflipProconGame()
+                      && (!hasParticipationDuration() || isInParticipation())
                       && request.resource.data.keys().hasOnly(['userId', 'code'])
                       && request.resource.data.keys().hasAll(['userId', 'code'])
                       && request.resource.data.userId == request.auth.uid
                       && request.resource.data.code is bytes
                       && request.resource.data.code.size() > 0
-                      && request.resource.data.code.size() <= 262144
+                      && request.resource.data.code.size() <= 1000000
                       && getAfter(/databases/$(database)/documents/games/$(gameId)/submissions/$(submissionId)).data.userId == request.auth.uid;
       }
 
