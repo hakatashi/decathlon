@@ -130,6 +130,16 @@ const buildEsolangJobData = async ({
 	};
 };
 
+// Games with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
+const isSubmissionInParticipation = async (gameId: string, game: Game, submission: {userId: string, createdAt: ReversingDiffSubmission['createdAt']}) => {
+	if (typeof game.duration !== 'number') {
+		return true;
+	}
+	const participationRef = db.doc(`games/${gameId}/participations/${submission.userId}`) as DocumentReference<GameParticipation>;
+	const participation = (await participationRef.get()).data();
+	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
+};
+
 const readBitflipProconInput = async (testcase: BitflipProconSecret['testcases'][number]) => {
 	if (typeof testcase.input === 'string') {
 		return testcase.input;
@@ -187,16 +197,6 @@ const buildBitflipProconJobData = async ({
 		// The docker image enforces the time limit of 2 seconds per testcase
 		timeoutMs: testcases.length * 2500 + 10000,
 	};
-};
-
-// Games with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
-const isSubmissionInParticipation = async (gameId: string, game: Game, submission: {userId: string, createdAt: ReversingDiffSubmission['createdAt']}) => {
-	if (typeof game.duration !== 'number') {
-		return true;
-	}
-	const participationRef = db.doc(`games/${gameId}/participations/${submission.userId}`) as DocumentReference<GameParticipation>;
-	const participation = (await participationRef.get()).data();
-	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
 };
 
 const buildReversingDiffJobData = async ({
