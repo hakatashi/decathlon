@@ -3,7 +3,7 @@ import type {Timestamp, CollectionReference, DocumentReference} from 'firebase-a
 import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo} from 'firebase-functions/logger';
 import {firstBy, groupBy, identity, last, reverse, sortBy, sum, zip} from 'remeda';
-import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
+import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, CodegolfSecret, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {countBitflips} from './lib/bitflip.js';
 import {sortControlContestTestcases, summarizeControlContestResults} from './lib/controlContest.js';
@@ -542,18 +542,20 @@ const processCodegolfExecution = async (
 
 	const config = game.configuration as CodegolfConfiguration;
 
+	// A game with a secret judges with all the testcases in it, whose non-sample ones are hidden.
+	// Games without it (all the existing ones) use the testcases of the configuration, all of which are public.
+	const secretRef = db.doc(`games/${execution.gameId}/secrets/codegolf`) as DocumentReference<CodegolfSecret>;
+	const secretTestcases = (await secretRef.get()).data()?.testcases ?? [];
+	const hasSecret = secretTestcases.length > 0;
+	const testcases = hasSecret
+		? secretTestcases
+		: config.testcases.map((testcase, i) => ({name: `${i + 1}`, isSample: true, ...testcase}));
+
 	type TestcaseStatus = 'error' | 'failed' | 'success';
 
-	const testcaseResults: {
-		stdin: string,
-		stdout: string | null,
-		stderr: string | null,
-		trace: string | null,
-		duration: number | null,
-		status: TestcaseStatus,
-	}[] = [];
+	const testcaseResults: CodegolfSubmission['testcases'] = [];
 
-	for (const [i, testcase] of config.testcases.entries()) {
+	for (const [i, testcase] of testcases.entries()) {
 		const result = execution.results[i] ?? null;
 
 		const stdout = result?.stdout ?? '';
@@ -569,10 +571,12 @@ const processCodegolfExecution = async (
 			status = 'failed';
 		}
 
+		const isDisclosed = !hasSecret || testcase.isSample;
 		testcaseResults.push({
-			stdin: testcase.input,
-			stdout: result ? stdout : null,
-			stderr: result ? stderr : null,
+			...(hasSecret ? {name: testcase.name, isSample: testcase.isSample} : {}),
+			stdin: isDisclosed ? testcase.input : null,
+			stdout: isDisclosed && result ? stdout : null,
+			stderr: isDisclosed && result ? stderr : null,
 			trace: null,
 			duration,
 			status,

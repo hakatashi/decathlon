@@ -165,6 +165,12 @@ In the `tsgbot-games-relay` game (`src/routes/arenas/tsgbot-games-relay.tsx`, `g
 - Firestore cannot store nested arrays, so two-dimensional data in a stage is flattened (e.g. the rows of an ahokusa board are strings of concatenated emoji).
 - The 9マス将棋 stage fetches the precomputed replies of the AI from `stage.repliesUrl` (gzipped JSON in Cloud Storage, served with `Content-Encoding: gzip`; the bucket's CORS must allow the site). Ate-quiz stages may set `solvedByAnswer` to reply differently depending on the accepted answer (wadokaichin, emoji-quiz).
 
+### Codegolf Hidden Testcases
+By default the `codegolf` game judges with `configuration.testcases`, all of which are public (every existing game). A game with a `games/{gameId}/secrets/codegolf` document (`CodegolfSecret`, not readable from clients) judges with its testcases instead, which allows hidden ones.
+
+- Each secret testcase has `name`, `input`, `output` and `isSample`. `configuration.testcases` is then only the list of samples shown in the rule, so keep it in line with the `isSample` testcases.
+- `onSubmissionCreated` enqueues all the secret testcases with a longer `timeoutMs`, and `processCodegolfExecution` records `name` and `isSample` per testcase. For hidden (non-sample) testcases, `stdin`, `stdout` and `stderr` are stored as null and only the status and the duration are shown. The ranking is unchanged (a submission is valid only if all the testcases pass).
+
 ### Rule Categories
 `Game.ruleCategories` is an array of `DocumentReference<Rule>` pointing to documents in the `rules` collection. Categories are displayed as chips on the game detail page. The `rules` collection is admin-only writable; pages at `/rules` and `/rules/{ruleId}` allow admins to manage rule documents with Markdown descriptions.
 

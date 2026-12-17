@@ -5,7 +5,7 @@ import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo, warn as logWarn} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Redis} from 'ioredis';
-import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
+import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSecret, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {isSubmissionWithinParticipation} from './lib/advent.js';
 import {getControlContestTimeLimit, sortControlContestTestcases} from './lib/controlContest.js';
@@ -309,12 +309,16 @@ export const onSubmissionCreated = onDocumentCreated(
 		if (game.rule.path === 'gameRules/codegolf') {
 			const submission = snapshot.data() as CodegolfSubmission;
 			const config = game.configuration as CodegolfConfiguration;
+			// A game with a secret judges with all the testcases in it (including the hidden ones)
+			const secretRef = db.doc(`games/${changedGameId}/secrets/codegolf`) as DocumentReference<CodegolfSecret>;
+			const secretTestcases = (await secretRef.get()).data()?.testcases ?? [];
 			jobData = {
 				gameId: changedGameId,
 				submissionId: changedSubmissionId,
 				imageId: `esolang/${submission.language}`,
 				code: submission.code,
-				testcases: config.testcases.map((tc) => ({stdin: tc.input})),
+				testcases: (secretTestcases.length > 0 ? secretTestcases : config.testcases).map((tc) => ({stdin: tc.input})),
+				...(secretTestcases.length > 0 ? {timeoutMs: Math.max(20000, secretTestcases.length * 2500 + 10000)} : {}),
 			};
 		}
 

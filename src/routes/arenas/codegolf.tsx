@@ -369,15 +369,21 @@ const SubmissionsTab = (props: SubmissionsTabProps) => {
 							<For each={submission()?.testcases}>
 								{(testcase, i) => (
 									<>
-										<Typography variant="h4" component="h2" my={1}>Test Case {i() + 1}</Typography>
+										<Typography variant="h4" component="h2" my={1}>
+											{testcase.isSample ?? true ? `Test Case ${i() + 1}` : `Hidden Test Case ${testcase.name ?? i() + 1}`}
+										</Typography>
+										<Typography variant="h5" component="h3" my={1}>Status</Typography>
+										<p>{testcase.status}</p>
 										<Typography variant="h5" component="h3" my={1}>Execution Time</Typography>
 										<p>{testcase.duration}ms</p>
-										<Typography variant="h5" component="h3" my={1}>stdin</Typography>
-										<pre>{testcase.stdin}</pre>
-										<Typography variant="h5" component="h3" my={1}>stdout</Typography>
-										<pre>{testcase.stdout}</pre>
-										<Typography variant="h5" component="h3" my={1}>stderr</Typography>
-										<pre>{testcase.stderr}</pre>
+										<Show when={testcase.stdin !== null}>
+											<Typography variant="h5" component="h3" my={1}>stdin</Typography>
+											<pre>{testcase.stdin}</pre>
+											<Typography variant="h5" component="h3" my={1}>stdout</Typography>
+											<pre>{testcase.stdout}</pre>
+											<Typography variant="h5" component="h3" my={1}>stderr</Typography>
+											<pre>{testcase.stderr}</pre>
+										</Show>
 									</>
 								)}
 							</For>
