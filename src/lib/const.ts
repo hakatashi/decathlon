@@ -257,6 +257,7 @@ export const codegolfLanguageAllowList: [string, string][] = [
 	['x86asm-nasm', 'x86 Assembly (nasm)'],
 	['swift', 'Swift'],
 	['cpp-clang', 'C++ (Clang)'],
+	['cpp-gcc', 'C++ (GCC)'],
 	['cpp-compile-time-clang', 'Compile-time C++ (Clang, C++11)'],
 	['perl1', 'Perl 1.0'],
 	['moo', 'moo'],
