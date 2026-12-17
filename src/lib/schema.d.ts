@@ -496,6 +496,9 @@ export interface CodegolfConfiguration {
 	// 'relative' (default): the shortest code of all the players gets the full point of each language.
 	// 'reference': each language is scored against the reference solution, and beating it multiplies the total (`lib/codegolf.ts`).
 	scoring?: 'relative' | 'reference',
+	// How the size of a code is counted. 'characters' (default; all the games before advent-2026): the JavaScript string length
+	// (UTF-16 code units). 'bytes': the UTF-8 byte length, as in the contests of esolang-battle-2.
+	sizeUnit?: 'characters' | 'bytes',
 }
 
 export interface QuantumComputingConfigurationV1 {
