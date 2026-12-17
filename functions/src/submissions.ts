@@ -308,6 +308,10 @@ export const onSubmissionCreated = onDocumentCreated(
 
 		if (game.rule.path === 'gameRules/codegolf') {
 			const submission = snapshot.data() as CodegolfSubmission;
+			if (!await isSubmissionInParticipation(changedGameId, game, submission)) {
+				await submissionRef.update({status: 'invalid', errorMessage: 'Submitted outside of the participation time'});
+				return;
+			}
 			const config = game.configuration as CodegolfConfiguration;
 			// A game with a secret judges with all the testcases in it (including the hidden ones)
 			const secretRef = db.doc(`games/${changedGameId}/secrets/codegolf`) as DocumentReference<CodegolfSecret>;

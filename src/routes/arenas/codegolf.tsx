@@ -10,16 +10,19 @@ import {useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
+import {isCodegolfReferenceScoring} from '~/../lib/codegolf';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {codegolfLanguageAllowList} from '~/lib/const';
-import {CodegolfSubmission, Game, CodegolfRanking, UseFireStoreReturn, CodegolfConfiguration} from '~/lib/schema';
+import {Athlon, CodegolfSubmission, Game, CodegolfRanking, UseFireStoreReturn, CodegolfConfiguration} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
 
 const DEFAULT_CODES = {
 	'c-gcc': stripIndent`
@@ -34,9 +37,12 @@ const DEFAULT_CODES = {
 	`,
 } as Record<string, string>;
 
+// 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
+type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
+
 interface MainTabProps {
 	submissions: UseFireStoreReturn<CodegolfSubmission[] | null | undefined> | null,
-	phase: 'loading' | 'waiting' | 'playing' | 'finished',
+	phase: Phase,
 }
 
 const MainTab = (props: MainTabProps) => {
@@ -54,6 +60,7 @@ const MainTab = (props: MainTabProps) => {
 
 	const [code, setCode] = createSignal<string>('');
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
+	const [submitError, setSubmitError] = createSignal<string | null>(null);
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<CodegolfSubmission | null | undefined> | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
 	const [throttleTime, setThrottleTime] = createSignal<number>(0);
@@ -76,31 +83,38 @@ const MainTab = (props: MainTabProps) => {
 		}
 
 		setSubmission(null);
+		setSubmitError(null);
 		setSubmitStatus('executing');
 
-		const submissionRef = await addDoc(
-			collection(gameRef, 'submissions') as CollectionReference<CodegolfSubmission>,
-			{
-				athlon: gameData.data.athlon,
-				userId: userData.uid,
-				status: 'pending',
-				language,
-				code: code(),
-				size: code().length,
-				createdAt: serverTimestamp(),
-				executedAt: null,
-				testcases: [],
-			},
-		);
+		try {
+			const submissionRef = await addDoc(
+				collection(gameRef, 'submissions') as CollectionReference<CodegolfSubmission>,
+				{
+					athlon: gameData.data.athlon,
+					userId: userData.uid,
+					status: 'pending',
+					language,
+					code: code(),
+					size: code().length,
+					createdAt: serverTimestamp(),
+					executedAt: null,
+					testcases: [],
+				},
+			);
 
-		setLastSubmissionTime(Date.now());
-		setSubmission(useFirestore(submissionRef));
+			setLastSubmissionTime(Date.now());
+			setSubmission(useFirestore(submissionRef));
+		} catch (error) {
+			// e.g. rejected by the rules because the time is up
+			setSubmitError(`送信に失敗しました: ${error}`);
+			setSubmitStatus('ready');
+		}
 	};
 
 	createEffect(() => {
 		const submissionDoc = submission();
 		if (submitStatus() === 'executing') {
-			if ((['success', 'failed', 'error'] as (string | undefined)[]).includes(submissionDoc?.data?.status)) {
+			if ((['success', 'failed', 'error', 'invalid'] as (string | undefined)[]).includes(submissionDoc?.data?.status)) {
 				setSubmitStatus('throttled');
 			}
 		}
@@ -194,6 +208,13 @@ const MainTab = (props: MainTabProps) => {
 											<Typography color="text.secondary">
 												Score: {languageInfo?.shortestSize ?? '-'} bytes
 											</Typography>
+											<Show when={language?.referenceSize}>
+												{(referenceSize) => (
+													<Typography color="text.secondary">
+														想定解: {referenceSize()} bytes
+													</Typography>
+												)}
+											</Show>
 										</CardContent>
 									</Card>
 								)}
@@ -252,6 +273,9 @@ const MainTab = (props: MainTabProps) => {
 											},
 										}}
 									/>
+									<Show when={submitError()}>
+										{(message) => <Alert severity="error" sx={{my: 2}}>{message()}</Alert>}
+									</Show>
 									<Show when={submitStatus() !== 'executing' && submission() !== null}>
 										<Doc data={submission()}>
 											{(submissionData) => (
@@ -445,10 +469,30 @@ const RankingTab = () => {
 	const gameData = useFirestore(gameRef);
 
 	const rankingRef = collection(db, `games/${gameId}/ranking`) as CollectionReference<CodegolfRanking>;
-	const rankingDocs = useFirestore(query(rankingRef, orderBy('score', 'desc'), orderBy('updatedAt', 'asc')));
+	const rankingQueryDocs = useFirestore(query(rankingRef, orderBy('score', 'desc'), orderBy('updatedAt', 'asc')));
+	// Ties are broken by `tiebreakScore` (the time from the participant's own start in games with per-participant runs),
+	// which is missing in the rankings of old games
+	const rankingDocs: UseFireStoreReturn<CodegolfRanking[] | null | undefined> = {
+		get data() {
+			const data = rankingQueryDocs.data;
+			const getTiebreak = (ranking: CodegolfRanking) => ranking.tiebreakScore ?? ranking.updatedAt.toMillis();
+			return data ? [...data].sort((a, b) => (b.score - a.score) || (getTiebreak(a) - getTiebreak(b))) : data;
+		},
+		get loading() {
+			return rankingQueryDocs.loading;
+		},
+		get error() {
+			return rankingQueryDocs.error;
+		},
+	};
 
-	const languages = () => (gameData.data?.configuration as CodegolfConfiguration | undefined)?.languages ?? [];
+	const config = () => gameData.data?.configuration as CodegolfConfiguration | undefined;
+	const languages = () => config()?.languages ?? [];
 	const languageCount = () => languages().length;
+	const isReferenceScoring = () => {
+		const configData = config();
+		return configData !== undefined && isCodegolfReferenceScoring(configData);
+	};
 
 	return (
 		<TableContainer component={Paper}>
@@ -499,8 +543,10 @@ const RankingTab = () => {
 													<TableCell>
 														<Show when={language.hasScore}>
 															<strong>{language.size}</strong>B
-															{/* Points per language change with others' submissions, so they are hidden once frozen */}
-															<Show when={!row.isFrozenWeek}> ({floor(language.score, 2).toFixed(2)})</Show>
+															{/* Relative points per language change with others' submissions, so they are hidden once frozen */}
+															<Show when={!row.isFrozenWeek || isReferenceScoring()}>
+																{' '}({floor(language.score, 2).toFixed(2)})
+															</Show>
 														</Show>
 													</TableCell>
 												)}
@@ -510,6 +556,13 @@ const RankingTab = () => {
 									<TableCell align="right">
 										<Show when={row.rank !== null} fallback="—">
 											<strong>{floor(row.frozenScore?.rawScore ?? row.ranking?.score ?? 0, 2).toFixed(2)}</strong>
+										</Show>
+										<Show when={row.ranking?.beatenBytes}>
+											{(beatenBytes) => (
+												<Typography variant="caption" component="div" color="text.secondary">
+													想定解 −{beatenBytes()}B (×{floor(row.ranking?.multiplier ?? 1, 2).toFixed(2)})
+												</Typography>
+											)}
 										</Show>
 									</TableCell>
 								</TableRow>
@@ -535,33 +588,87 @@ const Codegolf = () => {
 
 	const user = useUser();
 	const [submissions, setSubmissions] = createSignal<UseFireStoreReturn<CodegolfSubmission[] | null | undefined> | null>(null);
-	const [phase, setPhase] = createSignal<'loading' | 'waiting' | 'playing' | 'finished'>('loading');
 
 	const gameRef = doc(db, 'games', gameId) as DocumentReference<Game>;
 	const gameData = useFirestore(gameRef);
 
+	const [now, setNow] = createSignal(Date.now());
+	const timer = setInterval(() => setNow(Date.now()), 1000);
+	onCleanup(() => clearInterval(timer));
+
+	// Games with `duration` are played in per-participant runs. The others are open to everyone until `endAt`.
+	const usesParticipation = createMemo(() => typeof gameData.data?.duration === 'number');
+	const participation = useParticipation(() => gameId, () => gameData.data ?? undefined);
+
+	const [athlonData, setAthlonData] = createSignal<UseFireStoreReturn<Athlon | null | undefined> | null>(null);
+	const athlonPath = createMemo(() => gameData.data?.athlon.path);
 	createEffect(() => {
-		const userData = user();
-		if (userData?.uid) {
-			if (phase() === 'playing') {
-				const submissionsData = useFirestore(
-					query(
-					collection(gameRef, 'submissions') as CollectionReference<CodegolfSubmission>,
-					where('userId', '==', userData.uid),
-					orderBy('createdAt', 'desc'),
-					),
-				);
-				setSubmissions(submissionsData);
-			} else if (phase() === 'finished') {
-				const submissionsData = useFirestore(
-					query(
-					collection(gameRef, 'submissions') as CollectionReference<CodegolfSubmission>,
-					orderBy('createdAt', 'desc'),
-					),
-				);
-				setSubmissions(submissionsData);
-			}
+		const path = athlonPath();
+		if (path) {
+			setAthlonData(useFirestore(doc(db, path) as DocumentReference<Athlon>));
 		}
+	});
+
+	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+	const isAdmin = createMemo(() => {
+		const uid = user()?.uid;
+		return uid !== undefined && (gameData.data?.admins ?? []).includes(uid);
+	});
+	const isGameEnded = createMemo(() => {
+		const endAt = gameData.data?.endAt;
+		return endAt ? endAt.toMillis() <= now() : false;
+	});
+
+	// Whether the codes submitted by the others can be read (must agree with firestore.rules)
+	const isRevealed = createMemo(() => {
+		if (!usesParticipation()) {
+			return published() && isGameEnded();
+		}
+		const game = gameData.data;
+		const athlon = athlonData()?.data;
+		if (!game || !athlon) {
+			return false;
+		}
+		const revealTime = getSubmissionRevealTime(game, athlon);
+		return revealTime !== null && revealTime <= now();
+	});
+
+	const phase = createMemo<Phase>(() => {
+		if (!gameData.data) {
+			return 'loading';
+		}
+		if (!usesParticipation()) {
+			if (!published()) {
+				return 'waiting';
+			}
+			return isGameEnded() ? 'finished' : 'playing';
+		}
+		if (!published() && !isAdmin()) {
+			return 'waiting';
+		}
+		if (participation.loading()) {
+			return 'loading';
+		}
+		if (participation.isFinished() || isGameEnded()) {
+			return 'finished';
+		}
+		return participation.isStarted() ? 'playing' : 'ready';
+	});
+
+	// The problem stays hidden until the participant starts their run
+	const isProblemVisible = createMemo(() => !usesParticipation() || participation.isStarted());
+
+	createEffect(() => {
+		const uid = user()?.uid;
+		if (!uid || phase() === 'loading' || phase() === 'waiting') {
+			return;
+		}
+		const submissionsRef = collection(gameRef, 'submissions') as CollectionReference<CodegolfSubmission>;
+		setSubmissions(useFirestore(
+			isRevealed()
+				? query(submissionsRef, orderBy('createdAt', 'desc'))
+				: query(submissionsRef, where('userId', '==', uid), orderBy('createdAt', 'desc')),
+		));
 	});
 
 	createEffect(() => {
@@ -570,9 +677,6 @@ const Codegolf = () => {
 			setSearchParams({tab: 'main'});
 		}
 	});
-
-	const [now, setNow] = createSignal(Date.now());
-	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
 
 	createEffect(() => {
 		if (gameData.loading) {
@@ -586,30 +690,6 @@ const Codegolf = () => {
 		if (gameData.data.rule.path !== 'gameRules/codegolf') {
 			throw new PageNotFoundError();
 		}
-
-		setPhase('waiting');
-
-		if (published()) {
-			setPhase('playing');
-
-			if (gameData.data.endAt && gameData.data.endAt.toDate() <= new Date()) {
-				setPhase('finished');
-			}
-		}
-	});
-
-	const intervalId = setInterval(() => {
-		setNow(Date.now());
-		if (
-			phase() === 'playing' &&
-			gameData.data?.endAt &&
-			gameData.data.endAt.toDate() <= new Date()
-		) {
-			setPhase('finished');
-		}
-	}, 1000);
-	onCleanup(() => {
-		clearInterval(intervalId);
 	});
 
 	return (
@@ -624,14 +704,20 @@ const Codegolf = () => {
 					競技開始までしばらくお待ち下さい。
 				</Typography>
 			</Match>
-			<Match
-				when={phase() === 'playing' || phase() === 'finished'}
-			>
+			<Match when={phase() === 'ready' || phase() === 'playing' || phase() === 'finished'}>
 				<main class={styles.app}>
 					<Container maxWidth="lg" sx={{py: 3}}>
+						<Show when={!published() && isAdmin()}>
+							<Alert severity="warning" sx={{mb: 2}}>
+								この競技はまだ公開されていません。管理者としてプレビューしています。
+							</Alert>
+						</Show>
 						<Alert severity="info">
 							与えられた問題を解く、なるべく短いプログラムを提出してください。
 						</Alert>
+						<Show when={usesParticipation() && !(isGameEnded() && !participation.isStarted()) && gameData.data}>
+							{(game) => <ParticipationGate game={game()} participation={participation}/>}
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button
@@ -656,7 +742,16 @@ const Codegolf = () => {
 						</Box>
 						<Switch>
 							<Match when={searchParams.tab === 'main'}>
-								<MainTab submissions={submissions()} phase={phase()}/>
+								<Show
+									when={isProblemVisible()}
+									fallback={
+										<Typography textAlign="center" py={6}>
+											{phase() === 'finished' ? '競技は終了しました。' : '問題は競技を開始すると表示されます。'}
+										</Typography>
+									}
+								>
+									<MainTab submissions={submissions()} phase={phase()}/>
+								</Show>
 							</Match>
 							<Match when={searchParams.tab === 'submissions'}>
 								<SubmissionsTab submissions={submissions()}/>

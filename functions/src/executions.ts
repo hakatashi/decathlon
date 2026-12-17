@@ -3,9 +3,10 @@ import type {Timestamp, CollectionReference, DocumentReference} from 'firebase-a
 import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo} from 'firebase-functions/logger';
 import {firstBy, groupBy, identity, last, reverse, sortBy, sum, zip} from 'remeda';
-import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, CodegolfSecret, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
+import type {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, BitflipProconTestcaseStatus, CodegolfConfiguration, CodegolfSecret, ControlContestRanking, ControlContestSecret, ControlContestSubmission, ControlContestSubmissionTrace, CodegolfJudgeType, GameParticipation, CodegolfRanking, CodegolfSubmission, DiffConfiguration, EsolangBoxLanguage, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Execution, Game, QuantumComputingConfiguration, QuantumComputingResult, QuantumComputingSubmission, ReversingDiffRanking, ReversingDiffSubmission, Score, SqlResult, SqlSubmission, SqlTestcaseResult} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {countBitflips} from './lib/bitflip.js';
+import {calculateCodegolfReferenceScore, isCodegolfReferenceScoring} from './lib/codegolf.js';
 import {sortControlContestTestcases, summarizeControlContestResults} from './lib/controlContest.js';
 
 const normalizeCodegolfOutput = (text: string, judgeType: CodegolfJudgeType) => {
@@ -66,6 +67,7 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 	}
 
 	const config = game.configuration as CodegolfConfiguration;
+	const isReferenceScoring = isCodegolfReferenceScoring(config);
 	const languageRankings: RankedUser[][] = [];
 	const usersSet = new Set<string>();
 
@@ -87,6 +89,7 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 			const shortestSubmission = firstBy(
 				userSubmissions,
 				[(submission) => submission.size, 'asc'],
+				[(submission) => submission.createdAt.toMillis(), 'asc'],
 			);
 			return {id: userId, size: shortestSubmission.size, createdAt: shortestSubmission.createdAt};
 		});
@@ -111,11 +114,25 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 			return {
 				...user,
 				rank,
-				score: (1 / user.size) / fullscore * game.maxPoint / config.languages.length,
+				// The reference scoring is calculated below from the sizes of all the languages
+				score: isReferenceScoring ? 0 : (1 / user.size) / fullscore * game.maxPoint / config.languages.length,
 			};
 		});
 
 		languageRankings.push(rankedUsers);
+	}
+
+	// Games with per-participant runs break ties by the time from the participant's own start, not by the absolute time
+	const participationStarts = new Map<string, number>();
+	if (typeof game.duration === 'number') {
+		const participationsRef = db.collection(`games/${gameId}/participations`) as CollectionReference<GameParticipation>;
+		const participationDocs = await participationsRef.get();
+		for (const participationDoc of participationDocs.docs) {
+			const startedAt = participationDoc.data().startedAt as Timestamp | null;
+			if (startedAt) {
+				participationStarts.set(participationDoc.id, startedAt.toMillis());
+			}
+		}
 	}
 
 	const batch = db.batch();
@@ -142,7 +159,21 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 			};
 		});
 
-		const scoreSum = sum(languages.map(({score}) => score));
+		let scoreSum = sum(languages.map(({score}) => score));
+		let referenceScoreFields = {};
+		if (isReferenceScoring) {
+			const referenceScore = calculateCodegolfReferenceScore(
+				config,
+				languages.map((language) => ({size: language.hasScore ? language.size : null})),
+				game.maxPoint,
+			);
+			for (const [i, language] of languages.entries()) {
+				language.score = referenceScore.languages[i]?.point ?? 0;
+			}
+			scoreSum = referenceScore.total;
+			referenceScoreFields = {beatenBytes: referenceScore.beatenBytes, multiplier: referenceScore.multiplier};
+		}
+
 		const updatedAt = firstBy(
 			languages
 				.map(({createdAt}) => createdAt)
@@ -151,11 +182,17 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 			[identity(), 'desc'],
 		);
 
+		const startedAt = participationStarts.get(userId);
+		const updatedAtMillis = updatedAt?.getTime() ?? 0;
+		const tiebreakScore = startedAt === undefined ? updatedAtMillis : Math.max(0, updatedAtMillis - startedAt);
+
 		const rankingRef = db.doc(`games/${gameId}/ranking/${userId}`) as DocumentReference<CodegolfRanking>;
 		batch.set(rankingRef, {
 			athlon: game.athlon,
 			userId,
 			score: scoreSum,
+			...referenceScoreFields,
+			tiebreakScore,
 			// @ts-expect-error: Date is compatible
 			updatedAt,
 			languages: languages.map((l) => ({
@@ -170,7 +207,7 @@ const updateCodegolfRanking = async (gameId: string, game: Game) => {
 		batch.set(scoreRef, {
 			athlon: game.athlon,
 			rawScore: scoreSum,
-			tiebreakScore: updatedAt?.getTime() ?? 0,
+			tiebreakScore,
 			user: userId,
 		});
 	}
