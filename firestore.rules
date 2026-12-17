@@ -183,9 +183,9 @@ service cloud.firestore {
         return gameData().rule == /databases/$(database)/documents/gameRules/codegolf;
       }
 
-      // reversing-diff and codegolf with per-participant runs: codes become public once the week is frozen or the athlon is over
+      // reversing-diff, codegolf and bitflip-procon with per-participant runs: codes become public once the week is frozen or the athlon is over
       function areParticipationCodesRevealed() {
-        return (isReversingDiffGame() || isCodegolfGame()) && hasParticipationDuration() && isWeekOfGameOver();
+        return (isReversingDiffGame() || isCodegolfGame() || isBitflipProconGame()) && hasParticipationDuration() && isWeekOfGameOver();
       }
 
       function isValidReversingDiffSubmission(submission, game) {
@@ -510,11 +510,12 @@ service cloud.firestore {
         );
       }
 
-      // bitflip-procon: submitted binaries (hidden from the other participants until the game ends)
+      // bitflip-procon: submitted binaries (hidden from the other participants until the game ends, or the week is frozen for games with `duration`)
       match /submissionCodes/{submissionId} {
         allow read: if request.auth != null && (
           resource.data.userId == request.auth.uid ||
           isGameEnded() ||
+          areParticipationCodesRevealed() ||
           isAdmin()
         );
         allow create: if request.auth != null

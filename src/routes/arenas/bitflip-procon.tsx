@@ -8,7 +8,7 @@ import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {useUser} from '../arenas';
 import styles from './bitflip-procon.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import {countBitflips} from '~/../lib/bitflip';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
@@ -20,7 +20,7 @@ import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import useParticipation from '~/lib/useParticipation';
-import {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
+import {Athlon, BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
 
 // 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
 type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
@@ -454,6 +454,8 @@ const SubmissionCode = (props: SubmissionCodeProps) => {
 interface SubmissionsTabProps {
 	submissions: Submissions,
 	phase: Phase,
+	// Whether the binaries submitted by the others can be read (must agree with firestore.rules)
+	isRevealed: boolean,
 	originalBinary: Uint8Array | undefined,
 }
 
@@ -478,7 +480,7 @@ const SubmissionsTab = (props: SubmissionsTabProps) => {
 					const isCodeVisible = createMemo(() => {
 						const submissionData = submission();
 						return submissionData !== undefined && (
-							props.phase === 'finished' || submissionData.userId === user()?.uid
+							props.isRevealed || submissionData.userId === user()?.uid
 						);
 					});
 
@@ -735,6 +737,30 @@ const BitflipProcon = () => {
 
 	// Games with `duration` are played in per-participant runs. The others are open to everyone until `endAt`.
 	const usesParticipation = createMemo(() => typeof gameData.data?.duration === 'number');
+
+	const athlonPath = createMemo(() => gameData.data?.athlon.path);
+	const [athlonData, setAthlonData] = createSignal<UseFireStoreReturn<Athlon | null | undefined> | null>(null);
+	createEffect(() => {
+		const path = athlonPath();
+		if (path) {
+			setAthlonData(useFirestore(doc(db, path) as DocumentReference<Athlon>));
+		}
+	});
+
+	// Without `duration`, the binaries are public after the game ends. With it, they are public once the week is frozen
+	// (the earliest of the game's endAt, the freeze of its week and the end of the athlon).
+	const isRevealed = createMemo(() => {
+		if (!usesParticipation()) {
+			return phase() === 'finished';
+		}
+		const game = gameData.data;
+		const athlon = athlonData()?.data;
+		if (!game || !athlon) {
+			return false;
+		}
+		const revealTime = getSubmissionRevealTime(game, athlon);
+		return revealTime !== null && revealTime <= now();
+	});
 	const participation = useParticipation(() => gameId, () => gameData.data ?? undefined);
 
 	createEffect(() => {
@@ -840,7 +866,7 @@ const BitflipProcon = () => {
 								</Show>
 							</Match>
 							<Match when={searchParams.tab === 'submissions'}>
-								<SubmissionsTab submissions={submissions()} phase={phase()} originalBinary={originalBinaryData()}/>
+								<SubmissionsTab submissions={submissions()} phase={phase()} isRevealed={isRevealed()} originalBinary={originalBinaryData()}/>
 							</Match>
 							<Match when={searchParams.tab === 'ranking'}>
 								<RankingTab/>
