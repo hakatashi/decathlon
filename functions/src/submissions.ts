@@ -322,7 +322,9 @@ export const onSubmissionCreated = onDocumentCreated(
 				imageId: `esolang/${submission.language}`,
 				code: submission.code,
 				testcases: (secretTestcases.length > 0 ? secretTestcases : config.testcases).map((tc) => ({stdin: tc.input})),
-				...(secretTestcases.length > 0 ? {timeoutMs: Math.max(20000, secretTestcases.length * 2500 + 10000)} : {}),
+				// The worker runs all the testcases in one container. Some languages of the "anything" list take a few seconds
+				// per run (e.g. 3-4 seconds for C#, Kotlin and Vyxal), so the time limit is 5 seconds per testcase.
+				...(secretTestcases.length > 0 ? {timeoutMs: Math.max(20000, secretTestcases.length * 5000 + 10000)} : {}),
 			};
 		}
 
