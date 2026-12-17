@@ -19,8 +19,8 @@ import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
-import useParticipation from '~/lib/useParticipation';
 import {Athlon, BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
 
 // 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
 type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
@@ -453,7 +453,6 @@ const SubmissionCode = (props: SubmissionCodeProps) => {
 
 interface SubmissionsTabProps {
 	submissions: Submissions,
-	phase: Phase,
 	// Whether the binaries submitted by the others can be read (must agree with firestore.rules)
 	isRevealed: boolean,
 	originalBinary: Uint8Array | undefined,
@@ -866,7 +865,7 @@ const BitflipProcon = () => {
 								</Show>
 							</Match>
 							<Match when={searchParams.tab === 'submissions'}>
-								<SubmissionsTab submissions={submissions()} phase={phase()} isRevealed={isRevealed()} originalBinary={originalBinaryData()}/>
+								<SubmissionsTab submissions={submissions()} isRevealed={isRevealed()} originalBinary={originalBinaryData()}/>
 							</Match>
 							<Match when={searchParams.tab === 'ranking'}>
 								<RankingTab/>
