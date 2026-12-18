@@ -183,9 +183,9 @@ service cloud.firestore {
         return gameData().rule == /databases/$(database)/documents/gameRules/codegolf;
       }
 
-      // reversing-diff and codegolf with per-participant runs: codes become public once the week is frozen or the athlon is over
+      // reversing-diff, codegolf and bitflip-procon with per-participant runs: codes become public once the week is frozen or the athlon is over
       function areParticipationCodesRevealed() {
-        return (isReversingDiffGame() || isCodegolfGame()) && hasParticipationDuration() && isWeekOfGameOver();
+        return (isReversingDiffGame() || isCodegolfGame() || isBitflipProconGame()) && hasParticipationDuration() && isWeekOfGameOver();
       }
 
       function isValidReversingDiffSubmission(submission, game) {
@@ -489,6 +489,7 @@ service cloud.firestore {
             ) ||
             (
               isBitflipProconGame() &&
+              (!hasParticipationDuration() || isInParticipation()) &&
               isValidBitflipProconSubmission(request.resource.data, gameData(), submissionId)
             ) ||
             (
@@ -509,22 +510,24 @@ service cloud.firestore {
         );
       }
 
-      // bitflip-procon: submitted binaries (hidden from the other participants until the game ends)
+      // bitflip-procon: submitted binaries (hidden from the other participants until the game ends, or the week is frozen for games with `duration`)
       match /submissionCodes/{submissionId} {
         allow read: if request.auth != null && (
           resource.data.userId == request.auth.uid ||
           isGameEnded() ||
+          areParticipationCodesRevealed() ||
           isAdmin()
         );
         allow create: if request.auth != null
                       && !isGameEnded()
                       && isBitflipProconGame()
+                      && (!hasParticipationDuration() || isInParticipation())
                       && request.resource.data.keys().hasOnly(['userId', 'code'])
                       && request.resource.data.keys().hasAll(['userId', 'code'])
                       && request.resource.data.userId == request.auth.uid
                       && request.resource.data.code is bytes
                       && request.resource.data.code.size() > 0
-                      && request.resource.data.code.size() <= 262144
+                      && request.resource.data.code.size() <= 1000000
                       && getAfter(/databases/$(database)/documents/games/$(gameId)/submissions/$(submissionId)).data.userId == request.auth.uid;
       }
 

@@ -5,7 +5,7 @@ import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo, warn as logWarn} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Redis} from 'ioredis';
-import type {BitflipProconSecret, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSecret, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
+import type {BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSecret, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {isSubmissionWithinParticipation} from './lib/advent.js';
 import {getControlContestTimeLimit, sortControlContestTestcases} from './lib/controlContest.js';
@@ -130,15 +130,46 @@ const buildEsolangJobData = async ({
 	};
 };
 
+// Games with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
+const isSubmissionInParticipation = async (gameId: string, game: Game, submission: {userId: string, createdAt: ReversingDiffSubmission['createdAt']}) => {
+	if (typeof game.duration !== 'number') {
+		return true;
+	}
+	const participationRef = db.doc(`games/${gameId}/participations/${submission.userId}`) as DocumentReference<GameParticipation>;
+	const participation = (await participationRef.get()).data();
+	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
+};
+
+const readBitflipProconInput = async (testcase: BitflipProconSecret['testcases'][number]) => {
+	if (typeof testcase.input === 'string') {
+		return testcase.input;
+	}
+	if (typeof testcase.inputPath !== 'string') {
+		throw new Error(`Testcase ${testcase.name} has neither input nor inputPath`);
+	}
+	const [blob] = await storage.bucket().file(testcase.inputPath).download();
+	return blob.toString('utf-8');
+};
+
 const buildBitflipProconJobData = async ({
 	changedGameId,
 	changedSubmissionId,
+	game,
+	snapshot,
 	submissionRef,
 }: {
 	changedGameId: string;
 	changedSubmissionId: string;
+	game: Game;
+	snapshot: DocumentSnapshot;
 	submissionRef: ReturnType<typeof db.doc>;
 }): Promise<DecathlonJobData | null> => {
+	const submission = snapshot.data() as BitflipProconSubmission;
+	if (!await isSubmissionInParticipation(changedGameId, game, submission)) {
+		await submissionRef.update({status: 'invalid', errorMessage: 'Submitted outside of the participation time'});
+		return null;
+	}
+
 	const codeRef = db.doc(`games/${changedGameId}/submissionCodes/${changedSubmissionId}`) as DocumentReference<BitflipProconSubmissionCode>;
 	const codeDoc = await codeRef.get();
 	const code = toBuffer(codeDoc.data()?.code);
@@ -161,20 +192,11 @@ const buildBitflipProconJobData = async ({
 		imageId: 'hakatashi/bitflip-procon',
 		code: code.toString('base64'),
 		codeEncoding: 'base64',
-		testcases: testcases.map((tc) => ({stdin: tc.input})),
+		// Large inputs do not fit in a Firestore document, so they are read from Cloud Storage
+		testcases: await Promise.all(testcases.map(async (tc) => ({stdin: await readBitflipProconInput(tc)}))),
 		// The docker image enforces the time limit of 2 seconds per testcase
 		timeoutMs: testcases.length * 2500 + 10000,
 	};
-};
-
-// Games with per-participant runs (`Game.duration`): only submissions made during the submitter's own run are accepted
-const isSubmissionInParticipation = async (gameId: string, game: Game, submission: {userId: string, createdAt: ReversingDiffSubmission['createdAt']}) => {
-	if (typeof game.duration !== 'number') {
-		return true;
-	}
-	const participationRef = db.doc(`games/${gameId}/participations/${submission.userId}`) as DocumentReference<GameParticipation>;
-	const participation = (await participationRef.get()).data();
-	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
 };
 
 const buildReversingDiffJobData = async ({
@@ -299,7 +321,7 @@ export const onSubmissionCreated = onDocumentCreated(
 		}
 
 		if (game.rule.path === 'gameRules/bitflip-procon') {
-			jobData = await buildBitflipProconJobData({changedGameId, changedSubmissionId, submissionRef});
+			jobData = await buildBitflipProconJobData({changedGameId, changedSubmissionId, game, snapshot, submissionRef});
 		}
 
 		if (game.rule.path === 'gameRules/control-contest') {

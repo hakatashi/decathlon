@@ -8,23 +8,26 @@ import {useDownloadURL, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createResource, createSignal, For, Match, onCleanup, Show, Switch} from 'solid-js';
 import {useUser} from '../arenas';
 import styles from './bitflip-procon.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import {countBitflips} from '~/../lib/bitflip';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
+import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
-import {BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
+import {Athlon, BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
+import useParticipation from '~/lib/useParticipation';
 
-type Phase = 'loading' | 'waiting' | 'playing' | 'finished';
+// 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
+type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
 type Submissions = UseFireStoreReturn<BitflipProconSubmission[] | null | undefined> | null;
 
 // Must be the same as the limit in firestore.rules
-const MAX_BINARY_SIZE = 262144;
+const MAX_BINARY_SIZE = 1000000;
 const THROTTLE_DURATION = 30000;
 const EXECUTION_TIMEOUT = 90000;
 const MAX_DIFF_ROWS = 256;
@@ -450,7 +453,8 @@ const SubmissionCode = (props: SubmissionCodeProps) => {
 
 interface SubmissionsTabProps {
 	submissions: Submissions,
-	phase: Phase,
+	// Whether the binaries submitted by the others can be read (must agree with firestore.rules)
+	isRevealed: boolean,
 	originalBinary: Uint8Array | undefined,
 }
 
@@ -475,7 +479,7 @@ const SubmissionsTab = (props: SubmissionsTabProps) => {
 					const isCodeVisible = createMemo(() => {
 						const submissionData = submission();
 						return submissionData !== undefined && (
-							props.phase === 'finished' || submissionData.userId === user()?.uid
+							props.isRevealed || submissionData.userId === user()?.uid
 						);
 					});
 
@@ -680,7 +684,7 @@ const BitflipProcon = () => {
 	// Submission statuses of all the participants are public in this game
 	createEffect(() => {
 		const userData = user();
-		if (userData?.uid && (phase() === 'playing' || phase() === 'finished')) {
+		if (userData?.uid && (phase() === 'ready' || phase() === 'playing' || phase() === 'finished')) {
 			setSubmissions(useFirestore(
 				query(
 					collection(gameRef, 'submissions') as CollectionReference<BitflipProconSubmission>,
@@ -730,6 +734,34 @@ const BitflipProcon = () => {
 	const [now, setNow] = createSignal(Date.now());
 	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
 
+	// Games with `duration` are played in per-participant runs. The others are open to everyone until `endAt`.
+	const usesParticipation = createMemo(() => typeof gameData.data?.duration === 'number');
+
+	const athlonPath = createMemo(() => gameData.data?.athlon.path);
+	const [athlonData, setAthlonData] = createSignal<UseFireStoreReturn<Athlon | null | undefined> | null>(null);
+	createEffect(() => {
+		const path = athlonPath();
+		if (path) {
+			setAthlonData(useFirestore(doc(db, path) as DocumentReference<Athlon>));
+		}
+	});
+
+	// Without `duration`, the binaries are public after the game ends. With it, they are public once the week is frozen
+	// (the earliest of the game's endAt, the freeze of its week and the end of the athlon).
+	const isRevealed = createMemo(() => {
+		if (!usesParticipation()) {
+			return phase() === 'finished';
+		}
+		const game = gameData.data;
+		const athlon = athlonData()?.data;
+		if (!game || !athlon) {
+			return false;
+		}
+		const revealTime = getSubmissionRevealTime(game, athlon);
+		return revealTime !== null && revealTime <= now();
+	});
+	const participation = useParticipation(() => gameId, () => gameData.data ?? undefined);
+
 	createEffect(() => {
 		if (gameData.loading) {
 			return;
@@ -746,10 +778,15 @@ const BitflipProcon = () => {
 		setPhase('waiting');
 
 		if (published()) {
-			setPhase('playing');
-
-			if (gameData.data.endAt && gameData.data.endAt.toDate() <= new Date()) {
+			const isEnded = gameData.data.endAt && gameData.data.endAt.toDate() <= new Date();
+			if (!usesParticipation()) {
+				setPhase(isEnded ? 'finished' : 'playing');
+			} else if (participation.loading()) {
+				setPhase('loading');
+			} else if (participation.isFinished() || isEnded) {
 				setPhase('finished');
+			} else {
+				setPhase(participation.isStarted() ? 'playing' : 'ready');
 			}
 		}
 	});
@@ -781,13 +818,16 @@ const BitflipProcon = () => {
 				</Typography>
 			</Match>
 			<Match
-				when={phase() === 'playing' || phase() === 'finished'}
+				when={phase() === 'ready' || phase() === 'playing' || phase() === 'finished'}
 			>
 				<main>
 					<Container maxWidth="lg" sx={{py: 3}}>
 						<Alert severity="info">
 							与えられた実行ファイルを、なるべく少ないbitflipで問題の条件を満たすプログラムに書き換えて提出してください。
 						</Alert>
+						<Show when={usesParticipation() && !(phase() === 'finished' && !participation.isStarted()) && gameData.data}>
+							{(game) => <ParticipationGate game={game()} participation={participation}/>}
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button
@@ -812,10 +852,20 @@ const BitflipProcon = () => {
 						</Box>
 						<Switch>
 							<Match when={searchParams.tab === 'main'}>
-								<MainTab submissions={submissions()} phase={phase()} originalBinary={originalBinaryData()}/>
+								{/* The problem stays hidden until the participant starts their run */}
+								<Show
+									when={!usesParticipation() || participation.isStarted()}
+									fallback={
+										<Typography textAlign="center" py={4} color="text.secondary">
+											{phase() === 'finished' ? '競技は終了しました。' : '問題は競技を開始すると表示されます。'}
+										</Typography>
+									}
+								>
+									<MainTab submissions={submissions()} phase={phase()} originalBinary={originalBinaryData()}/>
+								</Show>
 							</Match>
 							<Match when={searchParams.tab === 'submissions'}>
-								<SubmissionsTab submissions={submissions()} phase={phase()} originalBinary={originalBinaryData()}/>
+								<SubmissionsTab submissions={submissions()} isRevealed={isRevealed()} originalBinary={originalBinaryData()}/>
 							</Match>
 							<Match when={searchParams.tab === 'ranking'}>
 								<RankingTab/>
