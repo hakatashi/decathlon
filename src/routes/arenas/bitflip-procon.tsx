@@ -733,6 +733,11 @@ const BitflipProcon = () => {
 
 	const [now, setNow] = createSignal(Date.now());
 	const published = createMemo(() => (gameData.data ? isGamePublished(gameData.data, now()) : false));
+	// Game admins can preview the arena before the game is published
+	const isAdmin = createMemo(() => {
+		const uid = user()?.uid;
+		return uid !== undefined && (gameData.data?.admins ?? []).includes(uid);
+	});
 
 	// Games with `duration` are played in per-participant runs. The others are open to everyone until `endAt`.
 	const usesParticipation = createMemo(() => typeof gameData.data?.duration === 'number');
@@ -777,7 +782,7 @@ const BitflipProcon = () => {
 
 		setPhase('waiting');
 
-		if (published()) {
+		if (published() || isAdmin()) {
 			const isEnded = gameData.data.endAt && gameData.data.endAt.toDate() <= new Date();
 			if (!usesParticipation()) {
 				setPhase(isEnded ? 'finished' : 'playing');
@@ -822,6 +827,11 @@ const BitflipProcon = () => {
 			>
 				<main>
 					<Container maxWidth="lg" sx={{py: 3}}>
+						<Show when={!published() && isAdmin()}>
+							<Alert severity="warning" sx={{mb: 2}}>
+								この競技はまだ公開されていません。管理者としてプレビューしています。
+							</Alert>
+						</Show>
 						<Alert severity="info">
 							与えられた実行ファイルを、なるべく少ないbitflipで問題の条件を満たすプログラムに書き換えて提出してください。
 						</Alert>
