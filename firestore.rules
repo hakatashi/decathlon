@@ -265,6 +265,7 @@ service cloud.firestore {
           && submission.executedAt == null;
       }
 
+      // The size is the UTF-8 byte length in games with sizeUnit 'bytes', otherwise the string length (getCodegolfCodeSize)
       function isValidCodegolfSubmission(submission, game) {
         return submission.keys().hasOnly([
             'athlon', 'userId', 'status', 'language', 'code', 'size',
@@ -276,7 +277,11 @@ service cloud.firestore {
           && submission.language is string
           && submission.code is string
           && submission.code.size() > 0
-          && submission.size == submission.code.size()
+          && submission.size == (
+            game.configuration.get('sizeUnit', 'characters') == 'bytes'
+              ? submission.code.toUtf8().size()
+              : submission.code.size()
+          )
           && submission.testcases is list
           && submission.testcases.size() == 0
           && submission.createdAt == request.time

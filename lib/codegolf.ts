@@ -6,6 +6,15 @@ export const CODEGOLF_REFERENCE_DECAY_BYTES = 8;
 /** The ratio added to the total point per byte by which the reference solutions are beaten */
 export const CODEGOLF_REFERENCE_BONUS_PER_BYTE = 0.05;
 
+/**
+ * The size of a submitted code: the UTF-8 byte length if `sizeUnit` is 'bytes',
+ * otherwise the JavaScript string length (UTF-16 code units), which all the games before advent-2026 use.
+ * Must agree with `isValidCodegolfSubmission` in firestore.rules.
+ */
+export const getCodegolfCodeSize = (code: string, config: Pick<CodegolfConfiguration, 'sizeUnit'>) => (
+	config.sizeUnit === 'bytes' ? new TextEncoder().encode(code).length : code.length
+);
+
 /** Whether the game scores each language against the reference solution instead of the shortest code of all the players */
 export const isCodegolfReferenceScoring = (config: Pick<CodegolfConfiguration, 'scoring'>) => config.scoring === 'reference';
 

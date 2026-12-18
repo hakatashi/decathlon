@@ -11,7 +11,7 @@ import {createEffect, createMemo, createSignal, For, Match, onCleanup, Show, Swi
 import {useUser} from '../arenas';
 import styles from './reversing-diff.module.css';
 import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
-import {isCodegolfReferenceScoring} from '~/../lib/codegolf';
+import {getCodegolfCodeSize, isCodegolfReferenceScoring} from '~/../lib/codegolf';
 import ArenaRankingRows from '~/components/ArenaRankingRows';
 import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
@@ -95,7 +95,7 @@ const MainTab = (props: MainTabProps) => {
 					status: 'pending',
 					language,
 					code: code(),
-					size: code().length,
+					size: getCodegolfCodeSize(code(), gameData.data.configuration as CodegolfConfiguration),
 					createdAt: serverTimestamp(),
 					executedAt: null,
 					testcases: [],
