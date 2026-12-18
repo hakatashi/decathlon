@@ -179,9 +179,13 @@ service cloud.firestore {
           );
       }
 
-      // reversing-diff with per-participant runs: codes become public once the week is frozen or the athlon is over
-      function areReversingDiffCodesRevealed() {
-        return isReversingDiffGame() && hasParticipationDuration() && isWeekOfGameOver();
+      function isCodegolfGame() {
+        return gameData().rule == /databases/$(database)/documents/gameRules/codegolf;
+      }
+
+      // reversing-diff and codegolf with per-participant runs: codes become public once the week is frozen or the athlon is over
+      function areParticipationCodesRevealed() {
+        return (isReversingDiffGame() || isCodegolfGame()) && hasParticipationDuration() && isWeekOfGameOver();
       }
 
       function isValidReversingDiffSubmission(submission, game) {
@@ -432,7 +436,7 @@ service cloud.firestore {
             )
           ) ||
           isGameEnded() ||
-          areReversingDiffCodesRevealed() ||
+          areParticipationCodesRevealed() ||
           areControlContestCodesRevealed() ||
           hasFinishedProblemSolving() ||
           hasSubmittedCnnReversing() ||
@@ -454,7 +458,8 @@ service cloud.firestore {
               isValidControlContestSubmission(request.resource.data, gameData())
             ) ||
             (
-              gameData().rule == /databases/$(database)/documents/gameRules/codegolf &&
+              isCodegolfGame() &&
+              (!hasParticipationDuration() || isInParticipation()) &&
               isValidCodegolfSubmission(request.resource.data, gameData())
             ) ||
             (

@@ -216,6 +216,14 @@ export const resetGameSubmission = onCall(async (request) => {
 		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
 	}
 
+	// codegolf with per-participant runs: submissions have auto-generated ids. The ranking entry is removed together,
+	// since it is rewritten only for the players who have a successful submission.
+	if (gameData.rule.path === 'gameRules/codegolf' && typeof gameData.duration === 'number') {
+		const snapshot = await db.collection(`games/${gameId}/submissions`).where('userId', '==', targetUid).get();
+		await Promise.all(snapshot.docs.map((doc) => doc.ref.delete()));
+		await db.doc(`games/${gameId}/ranking/${targetUid}`).delete();
+	}
+
 	// control-contest: submissions have auto-generated ids. Their traces and the ranking entry are removed together,
 	// or the next execution would restore the score from them.
 	if (gameData.rule.path === 'gameRules/control-contest') {

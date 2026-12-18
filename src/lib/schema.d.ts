@@ -490,7 +490,12 @@ export interface CodegolfConfiguration {
 	languages: {
 		id: string,
 		label: string,
+		// Size of the reference solution of the author. Required for the reference scoring, and shown in the arena if set.
+		referenceSize?: number,
 	}[],
+	// 'relative' (default): the shortest code of all the players gets the full point of each language.
+	// 'reference': each language is scored against the reference solution, and beating it multiplies the total (`lib/codegolf.ts`).
+	scoring?: 'relative' | 'reference',
 }
 
 export interface QuantumComputingConfigurationV1 {
@@ -1352,6 +1357,11 @@ export interface CodegolfRanking extends DocumentData {
 		rank: number,
 		hasScore: boolean,
 	}[],
+	// Only for the reference scoring: the total bytes by which the reference solutions are beaten and the resulting multiplier
+	beatenBytes?: number,
+	multiplier?: number,
+	// The tiebreak score written to `scores/{userId}` (ascending). Missing in the rankings of old games.
+	tiebreakScore?: number,
 	updatedAt: Timestamp,
 }
 
