@@ -377,17 +377,21 @@ const updateBitflipProconRanking = async (gameId: string, athlon: BitflipProconS
 		.where('status', '==', 'success').get();
 	const submissionsByUser = groupBy(submissionDocs.docs.map((s) => s.data()), (s) => s.userId);
 
-	const batch = db.batch();
-	for (const [userId, submissions] of Object.entries(submissionsByUser)) {
+	const bestSubmissions = Object.entries(submissionsByUser).flatMap(([userId, submissions]) => {
 		const bestSubmission = firstBy(
 			submissions,
 			[(s) => s.score ?? Infinity, 'asc'],
 			[(s) => s.createdAt.toMillis(), 'asc'],
 		);
-		const score = bestSubmission.score;
-		if (typeof score !== 'number') {
-			continue;
-		}
+		return typeof bestSubmission.score === 'number' ? [{userId, bestSubmission, score: bestSubmission.score}] : [];
+	});
+
+	// The raw score is relative to the minimum bitflip count among all the participants,
+	// so the scores of everyone are rewritten whenever a submission is judged.
+	const minScore = Math.max(Math.min(...bestSubmissions.map(({score}) => score)), 1);
+
+	const batch = db.batch();
+	for (const {userId, bestSubmission, score} of bestSubmissions) {
 
 		const rankingRef = db.doc(`games/${gameId}/ranking/${userId}`) as DocumentReference<BitflipProconRanking>;
 		batch.set(rankingRef, {
@@ -397,12 +401,12 @@ const updateBitflipProconRanking = async (gameId: string, athlon: BitflipProconS
 			createdAt: bestSubmission.createdAt,
 		});
 
-		// Fewer bitflips are better, so the raw score is the reciprocal of the bitflip count
+		// Fewer bitflips are better: the raw score is (minimum bitflips of all) / (own minimum bitflips), at most 1
 		const scoreRef = db.doc(`games/${gameId}/scores/${userId}`) as DocumentReference<Score>;
 		batch.set(scoreRef, {
 			athlon,
 			user: userId,
-			rawScore: 1 / Math.max(score, 1),
+			rawScore: minScore / Math.max(score, 1),
 			tiebreakScore: bestSubmission.createdAt.toMillis(),
 		});
 	}
