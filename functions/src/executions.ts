@@ -392,7 +392,6 @@ const updateBitflipProconRanking = async (gameId: string, athlon: BitflipProconS
 
 	const batch = db.batch();
 	for (const {userId, bestSubmission, score} of bestSubmissions) {
-
 		const rankingRef = db.doc(`games/${gameId}/ranking/${userId}`) as DocumentReference<BitflipProconRanking>;
 		batch.set(rankingRef, {
 			athlon,
