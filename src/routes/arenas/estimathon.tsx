@@ -1,9 +1,9 @@
 import {useSearchParams} from '@solidjs/router';
-import {Alert, Button, Chip, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@suid/material';
+import {Alert, Box, Button, ButtonGroup, Chip, Link, Paper, Stack, Table, TableBody, TableCell, TableContainer, TableHead, TableRow, TextField, ToggleButton, ToggleButtonGroup, Typography} from '@suid/material';
 import {getAuth} from 'firebase/auth';
-import {doc, DocumentReference, getFirestore, increment, serverTimestamp, setDoc, updateDoc} from 'firebase/firestore';
+import {doc, DocumentReference, getFirestore, serverTimestamp, setDoc, writeBatch} from 'firebase/firestore';
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
-import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
+import {createEffect, createMemo, createSignal, For, JSX, Match, onCleanup, Show, Switch} from 'solid-js';
 import styles from './estimathon.module.css';
 import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import {
@@ -27,6 +27,7 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import AllResults from '~/components/estimathon/AllResults';
+import Submissions from '~/components/estimathon/Submissions';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import type {Athlon, EstimathonAnswers, EstimathonConfiguration, EstimathonProblem, Game, Score, UseFireStoreReturn} from '~/lib/schema';
@@ -383,6 +384,11 @@ const ProblemCard = (props: ProblemCardProps) => {
 						<ToggleButton value="scientific">指数表記</ToggleButton>
 					</ToggleButtonGroup>
 				</div>
+				<Show when={props.submitted}>
+					<Alert severity="warning">
+						再提出すると以前提出された区間は上書きされ、新しい区間が正解を含まなかった場合は不正解扱いとなります
+					</Alert>
+				</Show>
 				<div class={styles.submitRow}>
 					<Typography>
 						<Show when={intervalScore() !== null} fallback="最小値は最大値以下の正の整数にしてください">
@@ -421,6 +427,9 @@ const ProblemCard = (props: ProblemCardProps) => {
 interface ResultsProps {
 	configuration: EstimathonConfiguration,
 	answers: Record<string, Interval>,
+
+	/** Whether the viewer has started the run. Otherwise only the answers and the explanations are shown. */
+	participated: boolean,
 }
 
 const Results = (props: ResultsProps) => {
@@ -428,11 +437,13 @@ const Results = (props: ResultsProps) => {
 
 	return (
 		<Stack spacing={2}>
-			<Typography variant="h5" component="h2">結果</Typography>
-			<Typography>
-				スコア: <strong>{formatScore(score().rawScore)}</strong>
-				{' '}= ({props.configuration.baseScore ?? 10} + {formatScore(score().correctSum)}) × 2<sup>{score().missedCount}</sup>
-			</Typography>
+			<Typography variant="h5" component="h2">自分の結果と解説</Typography>
+			<Show when={props.participated} fallback={<Alert severity="info">あなたはこの競技に参加していません。</Alert>}>
+				<Typography>
+					スコア: <strong>{formatScore(score().rawScore)}</strong>
+					{' '}= ({props.configuration.baseScore ?? 10} + {formatScore(score().correctSum)}) × 2<sup>{score().missedCount}</sup>
+				</Typography>
+			</Show>
 			<TableContainer component={Paper}>
 				<Table size="small">
 					<TableHead>
@@ -545,23 +556,36 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 		}
 		const ref = doc(db, 'games', gameId, 'estimathonAnswers', uid);
 		const submitted = {min: interval.min, max: interval.max, submittedAt: serverTimestamp()};
+		// Every submission is also recorded in estimathonSubmissions in the same batch (required by firestore.rules)
+		const submissionNumber = submissionCount() + 1;
+		const batch = writeBatch(db);
 		if (answersData()?.data) {
-			await updateDoc(ref, {
+			batch.update(ref, {
 				[`answers.${problem.id}`]: submitted,
-				submissionCount: increment(1),
+				submissionCount: submissionNumber,
 				lastProblemId: problem.id,
 				updatedAt: serverTimestamp(),
 			});
 		} else {
-			await setDoc(ref, {
+			batch.set(ref, {
 				athlon: props.game.athlon,
 				userId: uid,
 				answers: {[problem.id]: submitted},
-				submissionCount: 1,
+				submissionCount: submissionNumber,
 				lastProblemId: problem.id,
 				updatedAt: serverTimestamp(),
 			});
 		}
+		batch.set(doc(db, 'games', gameId, 'estimathonSubmissions', `${uid}_${submissionNumber}`), {
+			athlon: props.game.athlon,
+			userId: uid,
+			problemId: problem.id,
+			min: interval.min,
+			max: interval.max,
+			submissionNumber,
+			submittedAt: serverTimestamp(),
+		});
+		await batch.commit();
 	};
 
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
@@ -581,6 +605,25 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 		return revealTime !== null && revealTime <= now();
 	});
 	const isOver = createMemo(() => participation.isFinished() || isGameEnded());
+
+	// After the run (and for game admins at any time), the arena is split into tabs
+	const [searchParams, setSearchParams] = useSearchParams();
+	const canViewAllResults = createMemo(() => Boolean(authState.data) && (isAllResultsRevealed() || isAdmin()));
+	const tabs = createMemo(() => {
+		const list: {id: string, label: string}[] = [{id: 'main', label: isOver() ? '自分の結果と解説' : '問題'}];
+		if (canViewAllResults()) {
+			list.push({id: 'all', label: '全参加者の結果'});
+		}
+		if (authState.data) {
+			list.push({id: 'submissions', label: '提出一覧'});
+		}
+		return list;
+	});
+	const showTabs = createMemo(() => isOver() || isAdmin());
+	const currentTab = createMemo(() => {
+		const tab = Array.isArray(searchParams.tab) ? searchParams.tab[0] : searchParams.tab;
+		return showTabs() && tabs().some(({id}) => id === tab) ? tab : 'main';
+	});
 
 	// The score is written to `scores` automatically once an interval is submitted.
 	// tiebreakScore is the seconds from the start to the last submission.
@@ -638,6 +681,33 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 		</Paper>
 	);
 
+	const mainTab = (): JSX.Element => (
+		<>
+			{/* Those who did not start the run before the end of the game see only the answers and the explanations */}
+			<Show when={!(isGameEnded() && !participation.isStarted())}>
+				<ParticipationGate game={props.game} participation={participation}>
+					{status()}
+					<Show when={answersData()?.data !== undefined}>
+						<For each={problems()}>
+							{(problem, index) => (
+								<ProblemCard
+									problem={problem}
+									index={index()}
+									submitted={answers()[problem.id]}
+									remainingSubmissions={remainingSubmissions()}
+									onSubmit={handleSubmit}
+								/>
+							)}
+						</For>
+					</Show>
+				</ParticipationGate>
+			</Show>
+			<Show when={isOver() && !participation.loading()}>
+				<Results configuration={configuration()} answers={answers()} participated={participation.isStarted()}/>
+			</Show>
+		</>
+	);
+
 	return (
 		<div class={styles.root}>
 			<Show
@@ -651,34 +721,60 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 					when={problems().length > 0}
 					fallback={<Alert severity="info">競技開始まで少々お待ちください。</Alert>}
 				>
-					<ParticipationGate game={props.game} participation={participation}>
-						{status()}
-						<Show when={answersData()?.data !== undefined}>
-							<For each={problems()}>
-								{(problem, index) => (
-									<ProblemCard
-										problem={problem}
-										index={index()}
-										submitted={answers()[problem.id]}
-										remainingSubmissions={remainingSubmissions()}
-										onSubmit={handleSubmit}
+					<Show when={showTabs()}>
+						<Box textAlign="center">
+							<ButtonGroup variant="outlined" size="large">
+								<For each={tabs()}>
+									{(tab) => (
+										<Button
+											variant={currentTab() === tab.id ? 'contained' : 'outlined'}
+											onClick={() => setSearchParams({tab: tab.id})}
+										>
+											{tab.label}
+										</Button>
+									)}
+								</For>
+							</ButtonGroup>
+						</Box>
+					</Show>
+					<Switch>
+						<Match when={currentTab() === 'main'}>
+							{mainTab()}
+						</Match>
+						<Match when={currentTab() === 'all'}>
+							<AllResults
+								gameId={gameId}
+								configuration={configuration()}
+								uid={authState.data?.uid}
+								isAdminPreview={!isAllResultsRevealed()}
+							/>
+						</Match>
+						<Match when={currentTab() === 'submissions' && authState.data?.uid}>
+							{(uid) => (
+								// Remounted when the submissions of others become readable, since the query changes
+								<Show
+									when={isAllResultsRevealed() || isAdmin()}
+									fallback={
+										<Submissions
+											gameId={gameId}
+											configuration={configuration()}
+											uid={uid()}
+											showAll={false}
+											isAdminPreview={false}
+										/>
+									}
+								>
+									<Submissions
+										gameId={gameId}
+										configuration={configuration()}
+										uid={uid()}
+										showAll
+										isAdminPreview={!isAllResultsRevealed()}
 									/>
-								)}
-							</For>
-						</Show>
-					</ParticipationGate>
-					<Show when={isOver() && participation.isStarted()}>
-						<Results configuration={configuration()} answers={answers()}/>
-					</Show>
-					{/* Reading the answers requires signing in */}
-					<Show when={authState.data ? isAllResultsRevealed() || isAdmin() : null}>
-						<AllResults
-							gameId={gameId}
-							configuration={configuration()}
-							uid={authState.data?.uid}
-							isAdminPreview={!isAllResultsRevealed()}
-						/>
-					</Show>
+								</Show>
+							)}
+						</Match>
+					</Switch>
 				</Show>
 			</Show>
 		</div>

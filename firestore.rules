@@ -581,9 +581,15 @@ service cloud.firestore {
           && interval.submittedAt == request.time;
       }
 
+      // Whether the submission of the given number is recorded in estimathonSubmissions in the same write
+      function isEstimathonSubmissionRecorded(userId, submissionNumber) {
+        return existsAfter(/databases/$(database)/documents/games/$(gameId)/estimathonSubmissions/$(userId + '_' + string(submissionNumber)));
+      }
+
       // estimathon: the latest interval of each problem. Each write submits one interval (the one of `lastProblemId`)
       // and increments `submissionCount`, which is limited by `configuration.maxSubmissions`. Submissions are accepted
       // only during the participant's run. The answers are judged by the client after the run (participants are trusted).
+      // Every write must record the submission in estimathonSubmissions in the same batch.
       match /estimathonAnswers/{userId} {
         allow read: if request.auth != null && (
           request.auth.uid == userId ||
@@ -605,7 +611,8 @@ service cloud.firestore {
                       && isValidEstimathonInterval(request.resource.data.answers[request.resource.data.lastProblemId])
                       && request.resource.data.submissionCount == 1
                       && request.resource.data.submissionCount <= gameData().configuration.maxSubmissions
-                      && request.resource.data.updatedAt == request.time;
+                      && request.resource.data.updatedAt == request.time
+                      && isEstimathonSubmissionRecorded(userId, request.resource.data.submissionCount);
         allow update: if request.auth != null
                       && request.auth.uid == userId
                       && isEstimathonGame()
@@ -617,7 +624,41 @@ service cloud.firestore {
                       && isValidEstimathonInterval(request.resource.data.answers[request.resource.data.lastProblemId])
                       && request.resource.data.submissionCount == resource.data.submissionCount + 1
                       && request.resource.data.submissionCount <= gameData().configuration.maxSubmissions
-                      && request.resource.data.updatedAt == request.time;
+                      && request.resource.data.updatedAt == request.time
+                      && isEstimathonSubmissionRecorded(userId, request.resource.data.submissionCount);
+      }
+
+      // Whether a submission matches the interval written to estimathonAnswers in the same batch
+      function matchesEstimathonAnswersAfter(submission) {
+        let answers = getAfter(/databases/$(database)/documents/games/$(gameId)/estimathonAnswers/$(submission.userId)).data;
+        return answers.updatedAt == request.time
+          && answers.submissionCount == submission.submissionNumber
+          && answers.lastProblemId == submission.problemId
+          && answers.answers[submission.problemId].min == submission.min
+          && answers.answers[submission.problemId].max == submission.max;
+      }
+
+      // estimathon: every submitted interval, including resubmissions. The id is `{userId}_{submissionNumber}` and the
+      // document is created only together with the write of estimathonAnswers, whose rules check the run and the limit.
+      // Readable like estimathonAnswers.
+      match /estimathonSubmissions/{submissionId} {
+        allow read: if request.auth != null && (
+          resource.data.userId == request.auth.uid ||
+          isGameEnded() ||
+          isWeekOfGameOver() ||
+          isAdmin()
+        );
+        allow create: if request.auth != null
+                      && isEstimathonGame()
+                      && request.resource.data.keys().hasOnly(['athlon', 'userId', 'problemId', 'min', 'max', 'submissionNumber', 'submittedAt'])
+                      && request.resource.data.keys().hasAll(['athlon', 'userId', 'problemId', 'min', 'max', 'submissionNumber', 'submittedAt'])
+                      && request.resource.data.athlon == gameData().athlon
+                      && request.resource.data.userId == request.auth.uid
+                      && request.resource.data.problemId is string
+                      && request.resource.data.submissionNumber is int
+                      && submissionId == request.auth.uid + '_' + string(request.resource.data.submissionNumber)
+                      && request.resource.data.submittedAt == request.time
+                      && matchesEstimathonAnswersAfter(request.resource.data);
       }
 
       function isTsgbotGamesRelayGame() {
