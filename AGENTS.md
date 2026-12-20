@@ -80,7 +80,8 @@ In the `bitflip-procon` game (`src/routes/arenas/bitflip-procon.tsx`), participa
 
 - `games/{gameId}/submissions/{id}` holds only metadata and results and is readable by all signed-in users during the game. The binary itself lives in `games/{gameId}/submissionCodes/{id}` (created in the same batch; readable only by the author until the game ends).
 - Testcases (sample + hidden) live in `games/{gameId}/secrets/bitflip-procon`, which is not readable from clients.
-  - A testcase has either an inline `input` or an `inputPath` (Cloud Storage object, read by `onSubmissionCreated`), since a Firestore document is limited to 1 MiB. `output` is always inline.
+  - A testcase has either an inline `input` or an `inputPath` (Cloud Storage object), since a Firestore document is limited to 1 MiB. `output` is always inline.
+  - `onSubmissionCreated` passes an `inputPath` to the worker as `stdinPath` (with `storageBucket`), and the worker downloads it. Never inline large inputs into the job: the whole job is stored in the Redis of the queue, whose memory is about 30 MB (advent-2026 has 31 MB of inputs).
 - Binaries of the others become readable at `endAt`; with `Game.duration`, at the earliest of `endAt`, the freeze of the week and the end of the athlon (`getSubmissionRevealTime`).
 - With `Game.duration`, the game is played in per-participant runs like reversing-diff: the problem is hidden until the participant starts, and `firestore.rules` and `onSubmissionCreated` accept submissions only during the run.
 - A submitted binary is limited to 1000000 bytes (`firestore.rules` and `MAX_BINARY_SIZE` in the arena; keep it below the 1 MiB Firestore document limit, since the binary is stored in `submissionCodes`).
@@ -243,6 +244,7 @@ functions/src/executions.ts: onExecutionCreated → processEsolangTestExecution
 - Code is passed to BullMQ jobs as base64 (`codeEncoding: 'base64'`).
 - If the worker fails to write to `executions/` after Docker execution, the submission status stays stuck at `'executing'` forever. The frontend has a 90-second client-side timeout as a safety net (`src/routes/arenas/esolang.tsx`).
 - The `executions/` collection acts as a one-way handoff: the worker writes, Cloud Functions read and react.
+- Jobs are removed from Redis when they finish (`removeOnComplete`). The Redis has little memory, and while it is full, enqueueing fails and submissions stay `executing`.
 
 ## Tech Stack
 

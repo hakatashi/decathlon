@@ -17,7 +17,10 @@ interface DecathlonJobData {
 	submissionId: string;
 	imageId: string;
 	code: string;
-	testcases: {stdin: string}[];
+	// A testcase has either an inline stdin or a Cloud Storage object (stdinPath in storageBucket) which the worker downloads.
+	// Large inputs must not be inlined: the whole job is stored in Redis, whose memory is small.
+	testcases: ({stdin: string} | {stdinPath: string})[];
+	storageBucket?: string;
 	codeEncoding?: 'utf-8' | 'base64';
 	timeoutMs?: number;
 }
@@ -44,6 +47,13 @@ const getQueue = () => {
 	if (!globalQueue) {
 		globalQueue = new Queue('decathlon', {
 			connection: new Redis(REDIS_URL.value(), {maxRetriesPerRequest: null}),
+			// The results are written to Firestore by the worker, so finished jobs need not be kept in Redis,
+			// whose memory is limited (the jobs include the submitted codes).
+			defaultJobOptions: {
+				removeOnComplete: true,
+				removeOnFail: {count: 10},
+			},
+			streams: {events: {maxLen: 1000}},
 		});
 	}
 	return globalQueue;
@@ -140,15 +150,14 @@ const isSubmissionInParticipation = async (gameId: string, game: Game, submissio
 	return participation !== undefined && isSubmissionWithinParticipation(game, participation, submission.createdAt.toMillis());
 };
 
-const readBitflipProconInput = async (testcase: BitflipProconSecret['testcases'][number]) => {
+const getBitflipProconJobTestcase = (testcase: BitflipProconSecret['testcases'][number]) => {
 	if (typeof testcase.input === 'string') {
-		return testcase.input;
+		return {stdin: testcase.input};
 	}
 	if (typeof testcase.inputPath !== 'string') {
 		throw new Error(`Testcase ${testcase.name} has neither input nor inputPath`);
 	}
-	const [blob] = await storage.bucket().file(testcase.inputPath).download();
-	return blob.toString('utf-8');
+	return {stdinPath: testcase.inputPath};
 };
 
 const buildBitflipProconJobData = async ({
@@ -192,8 +201,9 @@ const buildBitflipProconJobData = async ({
 		imageId: 'hakatashi/bitflip-procon',
 		code: code.toString('base64'),
 		codeEncoding: 'base64',
-		// Large inputs do not fit in a Firestore document, so they are read from Cloud Storage
-		testcases: await Promise.all(testcases.map(async (tc) => ({stdin: await readBitflipProconInput(tc)}))),
+		// Large inputs do not fit in a Firestore document nor in Redis, so the worker reads them from Cloud Storage
+		testcases: testcases.map(getBitflipProconJobTestcase),
+		storageBucket: storage.bucket().name,
 		// The docker image enforces the time limit of 2 seconds per testcase
 		timeoutMs: testcases.length * 2500 + 10000,
 	};
