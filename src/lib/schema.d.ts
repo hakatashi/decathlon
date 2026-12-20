@@ -944,6 +944,23 @@ export interface EstimathonAnswers extends DocumentData {
 	updatedAt: Timestamp,
 }
 
+/**
+ * Stored at games/{gameId}/estimathonSubmissions/{userId}_{submissionNumber} (`gameRules/estimathon`): every submitted interval,
+ * including resubmissions. Created in the same batch as the update of `estimathonAnswers`, whose `submissionCount` becomes
+ * `submissionNumber`. Submissions made before this collection was introduced are not recorded.
+ */
+export interface EstimathonSubmission extends DocumentData {
+	athlon: DocumentReference<Athlon>,
+	userId: string,
+	problemId: string,
+	min: number,
+	max: number,
+
+	/** 1-based serial number of the submission of the user over all the problems */
+	submissionNumber: number,
+	submittedAt: Timestamp,
+}
+
 /** Stored at games/{gameId}/hintOpenings/{userId}_{problemId}_{hintId}. */
 export interface ProblemSolvingHintOpening extends DocumentData {
 	userId: string,

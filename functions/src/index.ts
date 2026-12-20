@@ -240,6 +240,8 @@ export const resetGameSubmission = onCall(async (request) => {
 	if ((await estimathonAnswersRef.get()).exists) {
 		await estimathonAnswersRef.delete();
 	}
+	const estimathonSubmissions = await db.collection(`games/${gameId}/estimathonSubmissions`).where('userId', '==', targetUid).get();
+	await Promise.all(estimathonSubmissions.docs.map((doc) => doc.ref.delete()));
 
 	// tsgbot-games-relay: the progress of the run
 	const tsgbotGamesRelayProgressRef = db.doc(`games/${gameId}/tsgbotGamesRelayProgress/${targetUid}`);
