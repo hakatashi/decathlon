@@ -163,7 +163,7 @@ const ProblemChart = (props: ProblemChartProps) => {
 					</Show>
 				</div>
 				<Show when={props.stats.bestEntries.length > 0}>
-					<div class={styles.best}>
+					<Typography component="div" variant="body2" class={styles.best}>
 						<Typography variant="body2" component="span">
 							最も狭い正解区間 (区間のスコア {formatScore(props.stats.bestEntries[0]?.intervalScore ?? 0)}):
 						</Typography>
@@ -175,13 +175,13 @@ const ProblemChart = (props: ProblemChartProps) => {
 								</span>
 							)}
 						</For>
-					</div>
+					</Typography>
 				</Show>
 				<Show
 					when={props.stats.entries.length > 0}
 					fallback={<Typography variant="body2" color="text.secondary">この問題に区間を提出した参加者はいません</Typography>}
 				>
-					<div class={styles.chart}>
+					<Typography component="div" variant="body2" class={styles.chart}>
 						<div class={styles.chartRow}>
 							<span/>
 							<div class={styles.axis}>
@@ -226,7 +226,7 @@ const ProblemChart = (props: ProblemChartProps) => {
 								)}
 							</For>
 						</div>
-					</div>
+					</Typography>
 				</Show>
 				<Show when={props.problem.source}>
 					<Typography variant="caption" color="text.secondary">
