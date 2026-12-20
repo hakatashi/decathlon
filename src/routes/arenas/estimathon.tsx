@@ -5,7 +5,7 @@ import {doc, DocumentReference, getFirestore, increment, serverTimestamp, setDoc
 import {useAuth, useFirebaseApp, useFirestore} from 'solid-firebase';
 import {createEffect, createMemo, createSignal, For, onCleanup, Show} from 'solid-js';
 import styles from './estimathon.module.css';
-import {isGamePublished} from '~/../lib/advent';
+import {getSubmissionRevealTime, isGamePublished} from '~/../lib/advent';
 import {
 	calculateEstimathonScore,
 	exponentToValue,
@@ -26,9 +26,10 @@ import type {Interval, NumberNotation} from '~/../lib/estimathon';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
+import AllResults from '~/components/estimathon/AllResults';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
-import type {EstimathonAnswers, EstimathonConfiguration, EstimathonProblem, Game, Score, UseFireStoreReturn} from '~/lib/schema';
+import type {Athlon, EstimathonAnswers, EstimathonConfiguration, EstimathonProblem, Game, Score, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
 
 const SLIDER_STEP = 0.01;
@@ -564,6 +565,21 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 	};
 
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
+
+	// The answers of all the participants are readable from the earliest of the game's end, the freeze of its week and the end of
+	// the athlon (must agree with firestore.rules), and by game admins at any time
+	const athlonData = useFirestore(props.game.athlon as DocumentReference<Athlon>);
+	const isAllResultsRevealed = createMemo(() => {
+		if (isGameEnded()) {
+			return true;
+		}
+		const athlon = athlonData.data;
+		if (!athlon) {
+			return false;
+		}
+		const revealTime = getSubmissionRevealTime(props.game, athlon);
+		return revealTime !== null && revealTime <= now();
+	});
 	const isOver = createMemo(() => participation.isFinished() || isGameEnded());
 
 	// The score is written to `scores` automatically once an interval is submitted.
@@ -653,6 +669,15 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 					</ParticipationGate>
 					<Show when={isOver() && participation.isStarted()}>
 						<Results configuration={configuration()} answers={answers()}/>
+					</Show>
+					{/* Reading the answers requires signing in */}
+					<Show when={authState.data ? isAllResultsRevealed() || isAdmin() : null}>
+						<AllResults
+							gameId={gameId}
+							configuration={configuration()}
+							uid={authState.data?.uid}
+							isAdminPreview={!isAllResultsRevealed()}
+						/>
 					</Show>
 				</Show>
 			</Show>
