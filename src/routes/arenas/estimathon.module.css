@@ -7,6 +7,16 @@
 	gap: 1.5rem;
 }
 
+.mainTab {
+	display: flex;
+	flex-direction: column;
+	gap: 1.5rem;
+}
+
+.mainTab[hidden] {
+	display: none;
+}
+
 .status {
 	padding: 1rem;
 	display: flex;

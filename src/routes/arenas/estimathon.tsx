@@ -606,9 +606,12 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 	});
 	const isOver = createMemo(() => participation.isFinished() || isGameEnded());
 
-	// After the run (and for game admins at any time), the arena is split into tabs
+	// Once the run has started (and for game admins at any time), the arena is split into tabs
 	const [searchParams, setSearchParams] = useSearchParams();
-	const canViewAllResults = createMemo(() => Boolean(authState.data) && (isAllResultsRevealed() || isAdmin()));
+	// During the run, only the own history is shown even if the results have been revealed by the freeze
+	const canViewAllResults = createMemo(() => (
+		Boolean(authState.data) && (isAdmin() || (isAllResultsRevealed() && !participation.isPlaying()))
+	));
 	const tabs = createMemo(() => {
 		const list: {id: string, label: string}[] = [{id: 'main', label: isOver() ? '自分の結果と解説' : '問題'}];
 		if (canViewAllResults()) {
@@ -619,7 +622,7 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 		}
 		return list;
 	});
-	const showTabs = createMemo(() => isOver() || isAdmin());
+	const showTabs = createMemo(() => participation.isPlaying() || isOver() || isAdmin());
 	const currentTab = createMemo(() => {
 		const tab = Array.isArray(searchParams.tab) ? searchParams.tab[0] : searchParams.tab;
 		return showTabs() && tabs().some(({id}) => id === tab) ? tab : 'main';
@@ -737,10 +740,11 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 							</ButtonGroup>
 						</Box>
 					</Show>
+					{/* Kept mounted while hidden so that the intervals being edited survive switching tabs */}
+					<div class={styles.mainTab} hidden={currentTab() !== 'main'}>
+						{mainTab()}
+					</div>
 					<Switch>
-						<Match when={currentTab() === 'main'}>
-							{mainTab()}
-						</Match>
 						<Match when={currentTab() === 'all'}>
 							<AllResults
 								gameId={gameId}
@@ -751,9 +755,9 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 						</Match>
 						<Match when={currentTab() === 'submissions' && authState.data?.uid}>
 							{(uid) => (
-								// Remounted when the submissions of others become readable, since the query changes
+								// Remounted when the submissions of others become viewable, since the query changes
 								<Show
-									when={isAllResultsRevealed() || isAdmin()}
+									when={canViewAllResults()}
 									fallback={
 										<Submissions
 											gameId={gameId}
