@@ -59,7 +59,7 @@ const Submissions = (props: SubmissionsProps) => {
 			<Typography variant="h5" component="h2">提出一覧</Typography>
 			<Show when={props.isAdminPreview}>
 				<Alert severity="warning">
-					競技の管理者として閲覧しています。他の参加者の提出は競技の終了後に参加者に公開されます。
+					競技の管理者として閲覧しています。他の参加者の提出は、自分の競技を終えた参加者と、競技の終了後にすべての参加者に公開されます。
 				</Alert>
 			</Show>
 			<Typography variant="body2" color="text.secondary">

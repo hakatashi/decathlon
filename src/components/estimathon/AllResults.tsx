@@ -286,7 +286,7 @@ const AllResults = (props: AllResultsProps) => {
 			<Typography variant="h5" component="h2">全参加者の結果</Typography>
 			<Show when={props.isAdminPreview}>
 				<Alert severity="warning">
-					競技の管理者として閲覧しています。この情報は競技の終了後に参加者に公開されます。
+					競技の管理者として閲覧しています。この情報は、自分の競技を終えた参加者と、競技の終了後にすべての参加者に公開されます。
 				</Alert>
 			</Show>
 			<Switch>
@@ -304,6 +304,7 @@ const AllResults = (props: AllResultsProps) => {
 						区間を 1 つ以上提出した参加者: {standings().length} 人。表の各マスは問題ごとの結果で、
 						緑は正解を含む区間 (数字は区間のスコア ⌊最大値 / 最小値⌋。色が濃いほど狭い区間)、赤 × は正解を含まない区間、
 						— は未提出です。スコアのバーは小さいほど良い成績を表します (対数スケール)。
+						まだ競技中の参加者は途中経過が表示されます。
 					</Typography>
 					<Standings problems={props.configuration.problems} standings={standings()} baseScore={baseScore()} uid={props.uid}/>
 					<Typography variant="h6" component="h3">問題ごとの区間</Typography>

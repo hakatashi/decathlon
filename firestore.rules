@@ -565,6 +565,13 @@ service cloud.firestore {
         return gameData().rule == /databases/$(database)/documents/gameRules/estimathon;
       }
 
+      // estimathon: once a participant has finished their own run, they can see the results of the others
+      function hasFinishedEstimathon() {
+        return request.auth != null
+          && isEstimathonGame()
+          && get(/databases/$(database)/documents/games/$(gameId)/participations/$(request.auth.uid)).data.status == 'finished';
+      }
+
       // A positive integer. Every number of 2^53 or more is an integer, and may be too large for math.floor().
       function isValidEstimathonEnd(value) {
         return isFiniteNumber(value)
@@ -595,6 +602,7 @@ service cloud.firestore {
           request.auth.uid == userId ||
           isGameEnded() ||
           isWeekOfGameOver() ||
+          hasFinishedEstimathon() ||
           isAdmin()
         );
         allow create: if request.auth != null
@@ -646,6 +654,7 @@ service cloud.firestore {
           resource.data.userId == request.auth.uid ||
           isGameEnded() ||
           isWeekOfGameOver() ||
+          hasFinishedEstimathon() ||
           isAdmin()
         );
         allow create: if request.auth != null
