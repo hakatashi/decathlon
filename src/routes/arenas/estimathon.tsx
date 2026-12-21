@@ -590,10 +590,15 @@ const EstimathonArena = (props: {game: Game, gameId: string}) => {
 
 	const isGameEnded = createMemo(() => props.game.endAt !== null && props.game.endAt.toMillis() <= now());
 
-	// The answers of all the participants are readable from the earliest of the game's end, the freeze of its week and the end of
-	// the athlon (must agree with firestore.rules), and by game admins at any time
+	// The answers of all the participants are readable by those who have finished their own run, by everyone from the earliest of
+	// the game's end, the freeze of its week and the end of the athlon, and by game admins at any time (must agree with firestore.rules)
 	const athlonData = useFirestore(props.game.athlon as DocumentReference<Athlon>);
 	const isAllResultsRevealed = createMemo(() => {
+		// finishedAt is null until the server acknowledges the write. Reading the answers of others before that would be denied.
+		const ownRun = participation.participation();
+		if (ownRun?.status === 'finished' && ownRun.finishedAt) {
+			return true;
+		}
 		if (isGameEnded()) {
 			return true;
 		}
