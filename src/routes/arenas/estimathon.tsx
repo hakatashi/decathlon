@@ -424,6 +424,30 @@ const ProblemCard = (props: ProblemCardProps) => {
 	);
 };
 
+/** The statement of a problem followed by its answer and explanation, shown after the run */
+const ProblemExplanation = (props: {problem: EstimathonProblem, index: number}) => (
+	<section class={styles.explanation}>
+		<Typography variant="h6" component="h3">{props.index + 1}. {props.problem.title}</Typography>
+		<div class={styles.statement}>
+			<MarkdownWithMath content={props.problem.statement}/>
+		</div>
+		<Typography>
+			正解: <strong>{formatEstimathonNumberAuto(props.problem.answer)}</strong>
+		</Typography>
+		<Show when={props.problem.explanation}>
+			{(explanation) => <MarkdownWithMath content={explanation()}/>}
+		</Show>
+		<Show when={props.problem.explanationImage}>
+			{(url) => (
+				// The figures contain small text, so the full size can be opened in a new tab
+				<a href={url()} target="_blank" rel="noopener noreferrer">
+					<img class={styles.explanationImage} src={url()} alt={`${props.problem.title}の解説画像`} loading="lazy"/>
+				</a>
+			)}
+		</Show>
+	</section>
+);
+
 interface ResultsProps {
 	configuration: EstimathonConfiguration,
 	answers: Record<string, Interval>,
@@ -490,13 +514,8 @@ const Results = (props: ResultsProps) => {
 					</TableBody>
 				</Table>
 			</TableContainer>
-			<For each={props.configuration.problems.filter((problem) => problem.explanation)}>
-				{(problem) => (
-					<div>
-						<Typography variant="subtitle1" component="h3">{problem.title} の解説</Typography>
-						<MarkdownWithMath content={problem.explanation ?? ''}/>
-					</div>
-				)}
+			<For each={props.configuration.problems}>
+				{(problem, index) => <ProblemExplanation problem={problem} index={index()}/>}
 			</For>
 		</Stack>
 	);

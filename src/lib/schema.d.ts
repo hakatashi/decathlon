@@ -906,6 +906,9 @@ export interface EstimathonProblem {
 
 	/** Markdown. Shown after the participant's run is over. */
 	explanation?: string,
+
+	/** URL of a figure for the explanation. Shown with `explanation`. */
+	explanationImage?: string,
 }
 
 /** Configuration of `gameRules/estimathon` */
