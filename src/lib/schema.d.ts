@@ -950,7 +950,9 @@ export interface EstimathonAnswers extends DocumentData {
 /**
  * Stored at games/{gameId}/estimathonSubmissions/{userId}_{submissionNumber} (`gameRules/estimathon`): every submitted interval,
  * including resubmissions. Created in the same batch as the update of `estimathonAnswers`, whose `submissionCount` becomes
- * `submissionNumber`. Submissions made before this collection was introduced are not recorded.
+ * `submissionNumber`. In advent-2026, only one participant played before this collection was introduced; their submissions were
+ * restored from the Firestore PITR, except for two whose intervals are unknown, so the numbers have gaps. The earlier submissions
+ * of system-test-2 are not recorded.
  */
 export interface EstimathonSubmission extends DocumentData {
 	athlon: DocumentReference<Athlon>,
