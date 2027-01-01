@@ -64,6 +64,7 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import type {
 	EsolangBoxLanguage,
@@ -75,6 +76,7 @@ import type {
 	Game,
 	UseFireStoreReturn,
 } from '~/lib/schema';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 const exampleCodeToString = (code: unknown): string => {
 	if (typeof code === 'string') {
@@ -217,6 +219,7 @@ const MainTab = (props: MainTabProps) => {
 	const [dialogOpen, setDialogOpen] = createSignal(false);
 	const [code, setCode] = createSignal('');
 	const [codeFile, setCodeFile] = createSignal<File | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
 	const [throttleTime, setThrottleTime] = createSignal(0);
@@ -595,6 +598,11 @@ const MainTab = (props: MainTabProps) => {
 								<Button onClick={handleCloseDialog}>閉じる</Button>
 								<Show when={!selectedCellIsAcquired() && selectedCellIsAvailable() && props.phase !== 'finished'}>
 									<Switch>
+										<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+											<Button variant="contained" disabled>
+												提出停止中
+											</Button>
+										</Match>
 										<Match when={submitStatus() === 'ready'}>
 											<Button
 												onClick={handleSubmit}
@@ -854,6 +862,7 @@ const TestTab = () => {
 	const [code, setCode] = createSignal('');
 	const [codeFile, setCodeFile] = createSignal<File | null>(null);
 	const [stdin, setStdin] = createSignal('');
+	const workerStatus = useWorkerStatus();
 	const [testStatus, setTestStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [lastTestTime, setLastTestTime] = createSignal<number | null>(null);
 	const [throttleTime, setThrottleTime] = createSignal(0);
@@ -1073,6 +1082,11 @@ const TestTab = () => {
 			/>
 			<Box>
 				<Switch>
+					<Match when={testStatus() === 'ready' && !workerStatus.isAvailable()}>
+						<Button variant="contained" disabled>
+							実行停止中
+						</Button>
+					</Match>
 					<Match when={testStatus() === 'ready'}>
 						<Button
 							onClick={handleTest}
@@ -1278,6 +1292,9 @@ const Esolang = () => {
 							盤面上のプログラミング言語でコードを提出し、マスを獲得してください。
 							獲得済みのマスに隣接するマス（青色）のみ提出できます。
 						</Alert>
+						<Show when={effectivePhase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button

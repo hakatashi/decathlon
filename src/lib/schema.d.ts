@@ -1458,6 +1458,14 @@ export interface GameRule extends DocumentData {
 	}[],
 }
 
+/** `system/worker`: whether the execution worker (esolang-battle-2) accepts submissions. Managed by decathlon-infra. */
+export interface WorkerStatus extends DocumentData {
+	isAvailable: boolean,
+
+	/** Shown to users while the worker is stopped. null for the default message. */
+	message: string | null,
+}
+
 export interface Rule extends DocumentData {
 	name: string,
 	description: string,

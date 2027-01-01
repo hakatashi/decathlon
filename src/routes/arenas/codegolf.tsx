@@ -19,10 +19,12 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {codegolfLanguageAllowList} from '~/lib/const';
 import {Athlon, CodegolfSubmission, Game, CodegolfRanking, UseFireStoreReturn, CodegolfConfiguration} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 const DEFAULT_CODES = {
 	'c-gcc': stripIndent`
@@ -59,6 +61,7 @@ const MainTab = (props: MainTabProps) => {
 	const gameData = useFirestore(gameRef);
 
 	const [code, setCode] = createSignal<string>('');
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<CodegolfSubmission | null | undefined> | null>(null);
@@ -304,6 +307,11 @@ const MainTab = (props: MainTabProps) => {
 										<Match when={props.phase === 'finished'}>
 											<Button variant="contained" disabled size="large">
 												競技は終了しました
+											</Button>
+										</Match>
+										<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+											<Button variant="contained" disabled size="large">
+												提出停止中
 											</Button>
 										</Match>
 										<Match when={submitStatus() === 'ready'}>
@@ -715,6 +723,9 @@ const Codegolf = () => {
 						<Alert severity="info">
 							与えられた問題を解く、なるべく短いプログラムを提出してください。
 						</Alert>
+						<Show when={phase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Show when={usesParticipation() && !(isGameEnded() && !participation.isStarted()) && gameData.data}>
 							{(game) => <ParticipationGate game={game()} participation={participation}/>}
 						</Show>

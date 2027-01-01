@@ -2,6 +2,7 @@ import {Alert, Button, Skeleton, Stack, Typography} from '@suid/material';
 import {createSignal, JSX, Match, Show, Switch} from 'solid-js';
 import type {Game} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
+import useWorkerStatus, {isWorkerRule} from '~/lib/useWorkerStatus';
 
 type ParticipationState = ReturnType<typeof useParticipation>;
 
@@ -15,7 +16,7 @@ const formatRemaining = (ms: number) => {
 };
 
 interface Props {
-	game: Pick<Game, 'duration' | 'endAt'>,
+	game: Pick<Game, 'duration' | 'endAt' | 'rule'>,
 	participation: ParticipationState,
 
 	/** 参加中のみ表示される内容 */
@@ -28,6 +29,8 @@ interface Props {
  */
 const ParticipationGate = (props: Props) => {
 	const [busy, setBusy] = createSignal(false);
+	const workerStatus = useWorkerStatus();
+	const isWorkerStopped = () => isWorkerRule(props.game.rule.path) && !workerStatus.isAvailable();
 
 	const run = async (fn: () => Promise<void>) => {
 		setBusy(true);
@@ -57,10 +60,10 @@ const ParticipationGate = (props: Props) => {
 						<Button
 							variant="contained"
 							size="large"
-							disabled={busy()}
+							disabled={busy() || isWorkerStopped()}
 							onClick={() => run(props.participation.start)}
 						>
-							競技を開始する
+							{isWorkerStopped() ? '採点サーバーの停止中は開始できません' : '競技を開始する'}
 						</Button>
 					</div>
 				</Match>

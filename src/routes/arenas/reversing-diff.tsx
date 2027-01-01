@@ -16,10 +16,12 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import {Athlon, DiffConfiguration, Game, ReversingDiffRanking, ReversingDiffSubmission, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 const DEFAULT_CPP_CODE = `
 #include <iostream>
@@ -57,6 +59,7 @@ const MainTab = (props: MainTabProps) => {
 
 	const [code, setCode] = createSignal<string | null>(null);
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<ReversingDiffSubmission | null | undefined> | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
@@ -255,6 +258,11 @@ const MainTab = (props: MainTabProps) => {
 							<Match when={props.phase === 'finished'}>
 								<Button variant="contained" disabled size="large">
 									競技は終了しました
+								</Button>
+							</Match>
+							<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+								<Button variant="contained" disabled size="large">
+									提出停止中
 								</Button>
 							</Match>
 							<Match when={submitStatus() === 'ready'}>
@@ -575,6 +583,9 @@ const ReversingDiff = () => {
 						<Alert severity="info">
 							与えられた実行ファイルを解析し、これになるべく近いファイルにビルドされるようなソースコードを提出してください。
 						</Alert>
+						<Show when={phase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Show when={usesParticipation() && !(isGameEnded() && !participation.isStarted()) && gameData.data}>
 							{(game) => <ParticipationGate game={game()} participation={participation}/>}
 						</Show>

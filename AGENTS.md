@@ -72,6 +72,9 @@ Admins can record reference scores (e.g. AI agent benchmarks) for each athlon. `
 ### Records After the Freeze
 Once `athlon.weeks[i].frozen` is set, the per-game leaderboard and the in-arena rankings (codegolf, diff, bitflip, esolang and the problem-solving scoreboard) rank the records in `games/{gameId}/frozenScores`. Live scores which are missing from the snapshot or differ from it are listed below with a "凍結後" chip, without a rank or point (`getPostFreezeScores` in `lib/advent.ts`, `useFrozenRecords`). Codegolf compares only `tiebreakScore`, since its `rawScore` is relative and changes with others' submissions. The arena `ranking` documents are not snapshotted, so some columns of an official record replaced after the freeze are shown as "—".
 
+### Worker Status
+`system/worker` (`WorkerStatus`; defined in `../decathlon-infra/system.tf`) tells whether the execution worker accepts submissions. A missing document means that it is running. While `isAvailable` is false, the arenas judged by the worker (`WORKER_RULE_PATHS` in `src/lib/useWorkerStatus.tsx`, mirrored by `usesWorker` in `firestore.rules`) show a notice (`message`, or the default text) and disable submissions, the esolang code test and the start of a per-participant run. `firestore.rules` rejects them too, and `enqueueJob` in `functions/src/submissions.ts` marks a submission that slipped through as `error` instead of queueing it. Add a new worker-judged game rule to both lists.
+
 ### Game Admin Preview
 `Game.admins` is an array of user IDs who can preview and interact with a game even when the game is not yet published (enabled=false). Used in the esolang and quantum-computing arenas. A warning banner is shown when a user is viewing in admin-preview mode.
 

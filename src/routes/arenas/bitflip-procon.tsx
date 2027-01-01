@@ -17,10 +17,12 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import {Athlon, BitflipProconConfiguration, BitflipProconRanking, BitflipProconSubmission, BitflipProconSubmissionCode, Game, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 // 'ready': published, but the participant has not started their own run yet (only for games with `duration`)
 type Phase = 'loading' | 'waiting' | 'ready' | 'playing' | 'finished';
@@ -61,6 +63,7 @@ const MainTab = (props: MainTabProps) => {
 	const gameData = useFirestore(gameRef);
 
 	const [file, setFile] = createSignal<{name: string, data: Uint8Array} | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submissionId, setSubmissionId] = createSignal<string | null>(null);
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
@@ -292,6 +295,11 @@ const MainTab = (props: MainTabProps) => {
 							<Match when={props.phase === 'finished'}>
 								<Button variant="contained" disabled size="large">
 									競技は終了しました
+								</Button>
+							</Match>
+							<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+								<Button variant="contained" disabled size="large">
+									提出停止中
 								</Button>
 							</Match>
 							<Match when={submitStatus() === 'ready'}>
@@ -835,6 +843,9 @@ const BitflipProcon = () => {
 						<Alert severity="info">
 							与えられた実行ファイルを、なるべく少ないbitflipで問題の条件を満たすプログラムに書き換えて提出してください。
 						</Alert>
+						<Show when={phase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Show when={usesParticipation() && !(phase() === 'finished' && !participation.isStarted()) && gameData.data}>
 							{(game) => <ParticipationGate game={game()} participation={participation}/>}
 						</Show>

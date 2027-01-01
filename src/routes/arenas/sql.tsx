@@ -13,8 +13,10 @@ import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Game, SqlConfiguration, SqlSubmission, UseFireStoreReturn} from '~/lib/schema';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 interface MainTabProps {
 	phase: 'loading' | 'waiting' | 'playing' | 'finished',
@@ -65,6 +67,7 @@ const MainTab = (props: MainTabProps) => {
 	const gameData = useFirestore(gameRef);
 
 	const [code, setCode] = createSignal<string | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<SqlSubmission | null | undefined> | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
@@ -445,6 +448,11 @@ const MainTab = (props: MainTabProps) => {
 									競技は終了しました
 								</Button>
 							</Match>
+							<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+								<Button variant="contained" disabled size="large">
+									提出停止中
+								</Button>
+							</Match>
 							<Match when={submitStatus() === 'ready'}>
 								<Button onClick={handleClickSubmit} variant="contained" size="large">
 									送信
@@ -743,6 +751,9 @@ const SqlContest = () => {
 						<Alert severity="info">
 							与えられたテーブルデータを、指示されたとおりに変換するSQL文を提出してください。
 						</Alert>
+						<Show when={phase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button

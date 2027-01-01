@@ -11,8 +11,10 @@ import Collection from '~/components/Collection';
 import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {Athlon, Game, QuantumComputingConfiguration, QuantumComputingSubmission, UseFireStoreReturn} from '~/lib/schema';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 type GamePhase = 'loading' | 'waiting' | 'playing' | 'finished';
 
@@ -38,6 +40,7 @@ const Challenge = (props: ChallengeProps) => {
 	const user = useUser();
 
 	const [code, setCode] = createSignal<string | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submission, setSubmission] = createSignal<UseFireStoreReturn<QuantumComputingSubmission | null | undefined> | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
@@ -174,6 +177,11 @@ const Challenge = (props: ChallengeProps) => {
 				<Match when={props.phase === 'finished'}>
 					<Button variant="contained" disabled size="large">
 						競技は終了しました
+					</Button>
+				</Match>
+				<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+					<Button variant="contained" disabled size="large">
+						提出停止中
 					</Button>
 				</Match>
 				<Match when={submitStatus() === 'ready'}>
@@ -570,6 +578,9 @@ const QuantumComputing = () => {
 						<Alert severity="info">
 							与えられた条件を満たす量子回路を設計し、Pythonコードとして提出してください。
 						</Alert>
+						<Show when={effectivePhase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Box textAlign="center" my={1}>
 							<ButtonGroup variant="outlined" size="large">
 								<Button

@@ -5,7 +5,7 @@ import {onDocumentCreated} from 'firebase-functions/firestore';
 import {info as logInfo, warn as logWarn} from 'firebase-functions/logger';
 import {defineString} from 'firebase-functions/params';
 import {Redis} from 'ioredis';
-import type {BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSecret, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission} from '~/lib/schema.js';
+import type {BitflipProconSecret, BitflipProconSubmission, BitflipProconSubmissionCode, CodegolfConfiguration, CodegolfSecret, ControlContestSecret, ControlContestSubmission, CodegolfSubmission, EsolangConfiguration, EsolangRanking, EsolangSubmission, EsolangTestSubmission, Game, GameParticipation, QuantumComputingConfiguration, QuantumComputingSubmission, ReversingDiffSubmission, SqlSubmission, WorkerStatus} from '~/lib/schema.js';
 import {db, storage} from './firebase.js';
 import {isSubmissionWithinParticipation} from './lib/advent.js';
 import {getControlContestTimeLimit, sortControlContestTestcases} from './lib/controlContest.js';
@@ -57,6 +57,19 @@ const getQueue = () => {
 		});
 	}
 	return globalQueue;
+};
+
+// Adds the job to the queue, unless the worker is stopped: the job would stay in the queue and the submission in `executing`.
+// firestore.rules rejects such submissions, so this is only for those created at the moment of the stop.
+const enqueueJob = async (jobData: DecathlonJobData, submissionRef: ReturnType<typeof db.doc>) => {
+	const statusRef = db.doc('system/worker') as DocumentReference<WorkerStatus>;
+	const status = (await statusRef.get()).data();
+	if (status?.isAvailable === false) {
+		logWarn(`The worker is stopped. Submission ${submissionRef.path} is not judged.`);
+		await submissionRef.update({status: 'error', errorMessage: 'The judge server is stopped'});
+		return;
+	}
+	await getQueue().add('process', jobData);
 };
 
 const getQuantumComputingJudgeCode = (config: QuantumComputingConfiguration, challengeId: string | null) => {
@@ -403,7 +416,7 @@ export const onSubmissionCreated = onDocumentCreated(
 		}
 
 		if (jobData) {
-			await getQueue().add('process', jobData);
+			await enqueueJob(jobData, submissionRef);
 		}
 	},
 );
@@ -443,6 +456,6 @@ export const onEsolangTestSubmissionCreated = onDocumentCreated(
 			testcases: [{stdin: submission.stdin}],
 		};
 
-		await getQueue().add('process', jobData);
+		await enqueueJob(jobData, submissionRef);
 	},
 );

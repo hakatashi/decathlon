@@ -17,12 +17,14 @@ import Doc from '~/components/Doc';
 import MarkdownWithMath from '~/components/MarkdownWithMath';
 import PageTitle from '~/components/PageTitle';
 import ParticipationGate from '~/components/ParticipationGate';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import {useStorageBytes} from '~/lib/firebase';
 import type {Game, Rule, Score} from '~/lib/schema';
 import 'tippy.js/dist/tippy.css';
 import useAthlon from '~/lib/useAthlon';
 import useGameBySlug from '~/lib/useGameBySlug';
 import useParticipation from '~/lib/useParticipation';
+import {isWorkerRule} from '~/lib/useWorkerStatus';
 import {reset as resetCnnReversing} from '~/routes/arenas/cnn-reversing';
 import {reset as resetListeningMath} from '~/routes/arenas/listening-math';
 import {reset as resetTypingJapanese} from '~/routes/arenas/typing-japanese';
@@ -359,8 +361,13 @@ const AthlonGame = () => {
 		!((game.arena === 'problem-solving' || game.rule.path === 'gameRules/tsgbot-games-relay') && isGameAdmin())
 	);
 
-	// The run cannot be started before `publishAt`, except by game admins
-	const canShowParticipationGate = (game: Game) => !game.publishAt || isGamePublished(game, now()) || isGameAdmin();
+	// The run cannot be started before `publishAt`, except by game admins, nor after `endAt`
+	const canShowParticipationGate = (game: Game) => {
+		if (game.endAt && game.endAt.toMillis() <= now() && !participation.isStarted()) {
+			return false;
+		}
+		return !game.publishAt || isGamePublished(game, now()) || isGameAdmin();
+	};
 
 	const scoreRecordTippyProps = createMemo(() => ({
 		disabled: scoreRecordErrorMessage() === null,
@@ -556,6 +563,9 @@ const AthlonGame = () => {
 							<Doc data={athlonData}>
 								{(athlon) => <AdventGameInfo athlon={athlon} game={game}/>}
 							</Doc>
+							<Show when={isWorkerRule(game.rule.path) && !isGameEnded()}>
+								<WorkerStatusAlert/>
+							</Show>
 							<Show when={usesParticipation() && authState.data?.uid ? canShowParticipationGate(game) : null}>
 								<ParticipationGate game={game} participation={participation}/>
 							</Show>

@@ -18,10 +18,12 @@ import MarkdownWithMath from '~/components/MarkdownWithMath';
 import ParticipationGate from '~/components/ParticipationGate';
 import PostFreezeChip from '~/components/PostFreezeChip';
 import Username from '~/components/Username';
+import WorkerStatusAlert from '~/components/WorkerStatusAlert';
 import PageNotFoundError from '~/lib/PageNotFoundError';
 import {setHeaderText} from '~/lib/arenaHeader';
 import type {Athlon, ControlContestConfiguration, ControlContestRanking, ControlContestSubmission, ControlContestSubmissionTrace, Game, UseFireStoreReturn} from '~/lib/schema';
 import useParticipation from '~/lib/useParticipation';
+import useWorkerStatus from '~/lib/useWorkerStatus';
 
 // Used only when the game does not configure `defaultCode`. The input format depends on the problem.
 const DEFAULT_CODE = `
@@ -64,6 +66,7 @@ const MainTab = (props: MainTabProps) => {
 
 	const [code, setCode] = createSignal<string | null>(null);
 	const [submitError, setSubmitError] = createSignal<string | null>(null);
+	const workerStatus = useWorkerStatus();
 	const [submitStatus, setSubmitStatus] = createSignal<'ready' | 'executing' | 'throttled'>('ready');
 	const [submissionId, setSubmissionId] = createSignal<string | null>(null);
 	const [lastSubmissionTime, setLastSubmissionTime] = createSignal<number | null>(null);
@@ -264,6 +267,11 @@ const MainTab = (props: MainTabProps) => {
 								<Match when={props.phase === 'finished'}>
 									<Button variant="contained" disabled size="large">
 										競技は終了しました
+									</Button>
+								</Match>
+								<Match when={submitStatus() === 'ready' && !workerStatus.isAvailable()}>
+									<Button variant="contained" disabled size="large">
+										提出停止中
 									</Button>
 								</Match>
 								<Match when={submitStatus() === 'ready'}>
@@ -718,6 +726,9 @@ const ControlContest = () => {
 							外乱を受ける物体を、観測値だけを頼りに制御する Python プログラムを提出してください。
 							非公開ケースでの合計スコアが最も高い提出が、あなたの記録になります。
 						</Alert>
+						<Show when={phase() !== 'finished'}>
+							<WorkerStatusAlert/>
+						</Show>
 						<Show when={usesParticipation() && !(isGameEnded() && !participation.isStarted()) && gameData.data}>
 							{(game) => <ParticipationGate game={game()} participation={participation}/>}
 						</Show>

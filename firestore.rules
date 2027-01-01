@@ -17,6 +17,16 @@ service cloud.firestore {
         && user.participationCount is int;
     }
 
+    // The execution worker (esolang-battle-2) may be stopped for a long time. No document means that it is running.
+    function isWorkerAvailable() {
+      return !exists(/databases/$(database)/documents/system/worker)
+        || get(/databases/$(database)/documents/system/worker).data.isAvailable != false;
+    }
+
+    match /system/worker {
+      allow read;
+    }
+
     match /users/{userId} {
       allow read;
       allow update: if request.auth != null
@@ -69,6 +79,19 @@ service cloud.firestore {
         return request.auth != null && request.auth.uid in gameData().admins;
       }
 
+      // Games whose submissions are judged by the worker (WORKER_RULE_PATHS in src/lib/useWorkerStatus.tsx)
+      function usesWorker() {
+        return gameData().rule in [
+          /databases/$(database)/documents/gameRules/bitflip-procon,
+          /databases/$(database)/documents/gameRules/codegolf,
+          /databases/$(database)/documents/gameRules/control-contest,
+          /databases/$(database)/documents/gameRules/esolang,
+          /databases/$(database)/documents/gameRules/quantum-computing,
+          /databases/$(database)/documents/gameRules/reversing-diff,
+          /databases/$(database)/documents/gameRules/sql
+        ];
+      }
+
       // The run cannot be started before the game is published (except by game admins)
       function canStartParticipation() {
         return gameData().get('publishAt', null) == null
@@ -81,6 +104,7 @@ service cloud.firestore {
         allow create: if request.auth != null
                       && request.auth.uid == userId
                       && canStartParticipation()
+                      && (!usesWorker() || isWorkerAvailable())
                       && request.resource.data.keys().hasOnly(['startedAt', 'finishedAt', 'status'])
                       && request.resource.data.startedAt == request.time
                       && request.resource.data.finishedAt == null
@@ -451,6 +475,7 @@ service cloud.firestore {
         allow create: if (
           (request.auth != null && request.resource.data.userId == request.auth.uid) &&
           !isGameEnded() &&
+          (!usesWorker() || isWorkerAvailable()) &&
           (
             (
               isReversingDiffGame() &&
@@ -803,6 +828,7 @@ service cloud.firestore {
     match /esolangTestSubmissions/{submissionId} {
       allow read: if request.auth != null && resource.data.userId == request.auth.uid;
       allow create: if request.auth != null
+                    && isWorkerAvailable()
                     && request.resource.data.keys().hasOnly([
                         'userId', 'languageId', 'code', 'stdin', 'status',
                         'stdout', 'stderr', 'duration', 'createdAt'])
